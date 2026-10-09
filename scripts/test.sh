@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .build/cache
 python3 -m unittest discover -s tests -p 'test_profiles.py' -v
+python3 -m unittest discover -s tests -p 'test_install_profiles.py' -v
 swiftc -swift-version 5 -module-cache-path .build/cache Sources/Shared/Models.swift Sources/Shared/Matcher.swift tests/MatcherTests.swift -o .build/matcher-tests
 .build/matcher-tests
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx15.2" -module-cache-path .build/cache Sources/Shared/Models.swift Sources/Shared/Matcher.swift Sources/EdenDeck/ScreenReader.swift tests/OCRTests.swift -o .build/ocr-tests

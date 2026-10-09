@@ -23,6 +23,7 @@ Eden original → prepare_profiles.py → backup + 30 arquivos .streamDeckProfil
 - `Sources/EdenBridge`: executável iniciado pelo Stream Deck com porta, UUID de registro e informações dos dispositivos. A conexão usa somente `127.0.0.1`; a ponte não abre servidor.
 - `scripts/prepare_profiles.py`: conversão de árvore V3, UUIDs determinísticos, cópia de recursos, backup e relatórios.
 - `scripts/install.py`: instalação por usuário e backup das versões anteriores do próprio pacote.
+- `scripts/install_profiles.py`: completa perfis V3 ausentes com o Stream Deck fechado, usando a associação de plugin/dispositivo observada em um perfil importado nativamente. Faz backup de ProfilesV3 e preferências e rejeita sobrescritas, arquivos com caminhos inseguros e referências quebradas.
 
 ## Invariantes
 

@@ -43,6 +43,10 @@ Se o encerramento do Stream Deck for cancelado, o instalador interrompe antes de
 
 Se a interface já estiver instalada, conclua somente o plugin com `python3 scripts/install.py --plugin-only --restart-stream-deck --open`. Esse modo mantém o Eden Deck aberto.
 
+Quando o plugin é instalado diretamente na pasta, o Stream Deck pode deixar os perfis para importação na primeira ativação. Na aba **Correspondências**, selecione Abdome, clique em **Ativar perfil agora** e aceite a importação nativa. Se a confirmação levar mais de oito segundos, a primeira tentativa pode indicar timeout; clique novamente para confirmar depois da importação.
+
+Para registrar todos os demais perfis de uma vez, encerre o Stream Deck e execute `python3 scripts/install_profiles.py --restart-stream-deck`. O utilitário exige que exista um perfil importado nativamente para confirmar a associação com o plugin e o dispositivo. Ele verifica as referências internas, salva um backup de ProfilesV3 e das preferências, e adiciona somente os perfis ausentes. Não substitui o Eden, o Mobilemed ou cópias já editadas.
+
 ## Correspondências e comportamento
 
 As regras ficam em `~/Library/Application Support/EdenDeck/settings.json`, com permissões de acesso restritas ao usuário. A UI permite editar os termos (um por linha) e desabilitar regras. Salve antes de selecionar outra regra; o teste digitado utiliza as regras salvas.
