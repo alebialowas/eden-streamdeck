@@ -39,6 +39,8 @@ Na primeira execução:
 
 O intervalo padrão é 1,5 segundo **entre o término de uma leitura e o início da seguinte**, com duas leituras concordantes antes de trocar o perfil. Fechar a janela mantém o app na barra de menus; **Parar** interrompe a leitura e **Sair** encerra o aplicativo. A automação nunca começa sozinha ao abrir o app.
 
+Se o encerramento do Stream Deck for cancelado, o instalador interrompe antes de alterar arquivos. Feche-o manualmente pelo menu Sair e repita a instalação. `python3 scripts/install.py --app-only --open` permite instalar apenas a interface enquanto o plugin aguarda a instalação.
+
 ## Correspondências e comportamento
 
 As regras ficam em `~/Library/Application Support/EdenDeck/settings.json`, com permissões de acesso restritas ao usuário. A UI permite editar os termos (um por linha) e desabilitar regras. Salve antes de selecionar outra regra; o teste digitado utiliza as regras salvas.
@@ -60,6 +62,8 @@ O plugin precisa fornecer os perfis porque a API oficial da Elgato não permite 
 ## Privacidade e versionamento
 
 Imagens e texto reconhecido ficam apenas em memória, para a prévia atual. Não há histórico de tela ou de exames. Os arquivos de comunicação local contêm somente identificadores de dispositivo/perfil, horários e estado da integração.
+
+A captura exclui as próprias janelas do Eden Deck, evitando que o texto da prévia seja lido novamente. Outras janelas que cubram a região selecionada ainda podem interferir; mantenha o nome do exame visível.
 
 O Git contém código, scripts, documentação e testes sintéticos. Backups, perfis pessoais, pacotes compilados e configurações de execução ficam fora do Git (`.local/`, `.build/`, `dist/`). Para reconstruir num outro Mac é necessário ter o perfil Eden; modelos de laudo não são publicados junto ao código.
 

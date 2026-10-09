@@ -43,8 +43,19 @@ enum ScreenReader {
     }
 
     static func read(_ region: CaptureRegion) async throws -> Reading {
-        let rect = try rectangle(region)
-        let image = try await SCScreenshotManager.captureImage(in: rect)
+        _ = try rectangle(region)
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        guard let display = content.displays.first(where: { $0.displayID == region.displayID }) else { throw ReaderError.changedDisplay }
+        // Exclude our own controls so the preview cannot feed back into the next OCR reading.
+        let ownApp = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+        let filter = SCContentFilter(display: display, excludingApplications: ownApp, exceptingWindows: [])
+        let config = SCStreamConfiguration()
+        config.sourceRect = CGRect(x: region.x - region.screenX, y: region.y - region.screenY,
+                                   width: region.width, height: region.height)
+        config.width = Int(ceil(region.width * Double(filter.pointPixelScale)))
+        config.height = Int(ceil(region.height * Double(filter.pointPixelScale)))
+        config.showsCursor = false
+        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
         let text = try await Task.detached(priority: .utility) { try recognize(image) }.value
         return Reading(text: text, image: image)
     }

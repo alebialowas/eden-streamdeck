@@ -9,6 +9,7 @@ import AppKit
     var allowed: Set<String> = []
     var pending: BridgeCommand?
     var handled = ""
+    var visibleMarkers: [String: String] = [:]
     var timer: Timer?
 
     func start() {
@@ -97,6 +98,11 @@ import AppKit
             status.message = "Comando expirado, perfil desconhecido ou dispositivo indisponível."
             persist(); return
         }
+        if visibleMarkers[command.device] == command.profile {
+            status.commandState = "confirmed"
+            status.message = "O perfil solicitado já está visível no Stream Deck."
+            persist(); return
+        }
         pending = command
         status.commandState = "sent"
         status.message = "Aguardando confirmação do perfil no Stream Deck."
@@ -134,12 +140,18 @@ import AppKit
         case "deviceDidDisconnect":
             status.devices.removeAll { $0.id == device }
             status.activeProfiles.removeValue(forKey: device)
+            visibleMarkers.removeValue(forKey: device)
+        case "willDisappear":
+            if o["action"] as? String == "com.alebialowas.edendeck.control" {
+                visibleMarkers.removeValue(forKey: device)
+            }
         case "willAppear":
             if o["action"] as? String == "com.alebialowas.edendeck.control",
                let payload = o["payload"] as? [String: Any], let settings = payload["settings"] as? [String: Any],
                let key = settings["profile"] as? String {
                 let profile = "profiles/" + key
                 status.activeProfiles[device] = profile
+                visibleMarkers[device] = profile
                 if let pending, pending.device == device, pending.profile == profile {
                     status.commandState = "confirmed"
                     status.message = "Perfil ativo confirmado pelo Stream Deck."

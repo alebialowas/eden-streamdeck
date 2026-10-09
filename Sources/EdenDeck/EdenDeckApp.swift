@@ -49,11 +49,18 @@ struct ContentView: View {
                     .font(.callout.weight(.medium)).foregroundStyle(model.running ? Color.green : .secondary)
             }.padding(24)
             Divider()
-            TabView(selection: $model.selectedTab) {
-                monitor.tabItem { Label("Leitura", systemImage: "viewfinder") }.tag(0)
-                mappings.tabItem { Label("Correspondências", systemImage: "list.bullet.rectangle") }.tag(1)
-                setup.tabItem { Label("Instalação e ajuda", systemImage: "gearshape") }.tag(2)
-            }.padding(16)
+            Picker("Seção", selection: $model.selectedTab) {
+                Text("Leitura").tag(0)
+                Text("Correspondências").tag(1)
+                Text("Instalação e ajuda").tag(2)
+            }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 24).padding(.top, 16)
+            Group {
+                switch model.selectedTab {
+                case 1: mappings
+                case 2: setup
+                default: monitor
+                }
+            }.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity)
             if let error = model.error {
                 HStack(alignment: .top) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
