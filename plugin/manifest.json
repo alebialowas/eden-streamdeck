@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.alebialowas.edendeck",
+  "Name": "Eden Deck",
+  "Author": "Alexandre Bialowas",
+  "Version": "1.0.0.0",
+  "Description": "Perfis por segmento e integração com o leitor local Eden Deck.",
+  "Icon": "images/icon",
+  "CodePath": "EdenBridge",
+  "SDKVersion": 2,
+  "Software": {"MinimumVersion": "6.6"},
+  "OS": [{"Platform": "mac", "MinimumVersion": "15.2"}],
+  "Actions": [{
+    "UUID": "com.alebialowas.edendeck.control",
+    "Name": "Abrir Eden Deck",
+    "Icon": "images/icon",
+    "Tooltip": "Abre os controles de leitura e troca automática de perfis.",
+    "Controllers": ["Keypad"],
+    "States": [{"Image": "images/key", "TitleAlignment": "bottom", "FontSize": 10}]
+  }],
+  "Profiles": []
+}

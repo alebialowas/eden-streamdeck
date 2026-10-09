@@ -1,0 +1,10 @@
+.DS_Store
+.build/
+.local/
+dist/
+__pycache__/
+*.pyc
+.env
+*.streamDeckProfile
+*.streamDeckPlugin
+*.sdProfile/

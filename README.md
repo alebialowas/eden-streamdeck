@@ -1,0 +1,84 @@
+# Eden Deck
+
+Aplicativo local para macOS que lê o nome de um exame numa área da tela e seleciona o perfil correspondente no Stream Deck. Inclui um conversor do perfil Eden para perfis independentes por segmento corporal.
+
+## O que está incluído
+
+- 30 segmentos extraídos do Eden instalado, incluindo abdome, bacia, calcâneo, articulações, colunas e tórax.
+- Pastas internas preservadas, incluindo Feminino/Masculino e suas páginas “Mais” na idade óssea, e Opacidades/Devices no tórax.
+- Interface nativa com Iniciar/Parar, seleção visual da área em qualquer monitor, intervalo de leitura, número de confirmações, prévia e teste manual.
+- Termos de correspondência editáveis por perfil, ativação manual e simulação com texto digitado.
+- OCR local com ScreenCaptureKit e Apple Vision. Sem servidor remoto, modelo em nuvem ou dependência de Python durante o uso do aplicativo.
+- Plugin nativo que recebe comandos locais e confirma a abertura do perfil pelo evento `willAppear` do Stream Deck.
+
+## Requisitos
+
+- macOS 15.2 ou posterior; compilação na arquitetura do Mac de destino.
+- Elgato Stream Deck 6.6 ou posterior e dispositivo padrão de 15 teclas (tipo 0).
+- Para compilar: Command Line Tools da Apple (Swift) e Python 3.9 ou posterior.
+- Perfil de origem chamado **Eden**, ou caminho explícito para seu diretório `.sdProfile`.
+
+## Preparar, testar e instalar
+
+```bash
+python3 scripts/prepare_profiles.py
+bash scripts/build.sh
+bash scripts/test.sh
+python3 scripts/install.py --restart-stream-deck --open
+```
+
+O preparador apenas lê o Eden, cria um backup completo em `.local/backups/` e gera cópias em `.local/prepared/`. O instalador coloca o app em `~/Applications/Eden Deck.app` e o plugin em `~/Library/Application Support/com.elgato.StreamDeck/Plugins/com.alebialowas.edendeck.sdPlugin`. Instalações anteriores do próprio app/plugin recebem backup antes de serem substituídas. O Stream Deck é encerrado e reaberto para carregar o plugin.
+
+Na primeira execução:
+
+1. Se o Stream Deck pedir autorização para importar os perfis do plugin, aceite a importação.
+2. Abra **Eden Deck**. Na aba **Instalação e ajuda**, selecione o dispositivo se houver mais de um.
+3. Autorize **Eden Deck** em Ajustes do Sistema → Privacidade e Segurança → Gravação de Tela (ou Gravação de Tela e Áudio do Sistema). Reabra o app se o macOS solicitar.
+4. Na aba **Leitura**, clique em **Selecionar área** e arraste somente sobre o nome do exame. `Esc` cancela a seleção.
+5. Clique em **Testar leitura**, confira o texto e a correspondência, e então em **Iniciar**.
+
+O intervalo padrão é 1,5 segundo **entre o término de uma leitura e o início da seguinte**, com duas leituras concordantes antes de trocar o perfil. Fechar a janela mantém o app na barra de menus; **Parar** interrompe a leitura e **Sair** encerra o aplicativo. A automação nunca começa sozinha ao abrir o app.
+
+## Correspondências e comportamento
+
+As regras ficam em `~/Library/Application Support/EdenDeck/settings.json`, com permissões de acesso restritas ao usuário. A UI permite editar os termos (um por linha) e desabilitar regras. Salve antes de selecionar outra regra; o teste digitado utiliza as regras salvas.
+
+O reconhecimento ignora acentos e caixa, compara palavras completas, aceita até um erro em palavras longas quando o limiar é atingido e prioriza expressões específicas contidas na leitura. Duas correspondências conflitantes, texto vazio ou baixa confiança mantêm o perfil atual. Por exemplo, “MÃO PARA IDADE ÓSSEA” seleciona Idade óssea, enquanto “TÓRAX E COLUNA LOMBAR” é ambíguo e não troca.
+
+O app evita reenviar o mesmo perfil durante um exame, permitindo navegar em subpastas sem ser devolvido à raiz. Se você trocar manualmente para outro perfil durante o mesmo exame, a automação respeita essa escolha até o nome do exame mudar ou a leitura ser reiniciada. Ao parar, mantém o último perfil exibido.
+
+Alterações de área, intervalo, dispositivo ou regras param a leitura. Mudança na posição/resolução do monitor exige selecionar novamente a área. Desconexão do dispositivo ou ausência de confirmação da troca interrompe a automação com uma mensagem; ela não fica tentando alternar indefinidamente.
+
+## Organização dos perfis
+
+O conversor inspeciona as páginas principais. Páginas de conteúdo, como Abdome e Tórax, viram perfis; páginas que funcionam como menus, como Articulações e Colunas, têm suas pastas imediatas convertidas. Descendentes dessas pastas continuam internos. Cada perfil novo é chamado **Eden · Nome do segmento** e permanece editável no Stream Deck.
+
+Somente os controles de navegação da raiz são adaptados: Voltar à pasta, páginas anterior/seguinte e indicador de página não têm o mesmo sentido no perfil separado. Uma dessas posições recebe **Eden Controle**, que abre o aplicativo. Textos, atalhos, imagens e posições dos botões de conteúdo são preservados. O arquivo `.local/prepared/report.json` registra contagens e hashes dos arquivos gerados. O Eden original continua disponível.
+
+O plugin precisa fornecer os perfis porque a API oficial da Elgato não permite que um plugin selecione perfis pessoais arbitrários. Para criar uma regra nova, edite os termos de um dos 30 perfis instalados. Para incluir novos perfis, atualize o Eden de origem e regenere o pacote; atualizações de perfis já personalizados devem ser revisadas no Stream Deck antes da reimportação.
+
+## Privacidade e versionamento
+
+Imagens e texto reconhecido ficam apenas em memória, para a prévia atual. Não há histórico de tela ou de exames. Os arquivos de comunicação local contêm somente identificadores de dispositivo/perfil, horários e estado da integração.
+
+O Git contém código, scripts, documentação e testes sintéticos. Backups, perfis pessoais, pacotes compilados e configurações de execução ficam fora do Git (`.local/`, `.build/`, `dist/`). Para reconstruir num outro Mac é necessário ter o perfil Eden; modelos de laudo não são publicados junto ao código.
+
+## Verificação
+
+`scripts/test.sh` cobre:
+
+- Preservação de textos, atalhos, imagens e pastas em um perfil sintético, referências de navegação e detecção de origem inválida.
+- Se a origem local existir: equivalência de todos os botões de texto entre Eden e os perfis gerados, quantidade de segmentos e integridade do backup.
+- Correspondência de texto, palavras curtas, ruído, ambiguidade, regras desativadas e estabilidade entre leituras.
+- OCR do Apple Vision em imagens sintéticas com nomes de exames.
+- Registro WebSocket, envio e confirmação de troca, cancelamento, comandos expirados/desconhecidos e desconexão num servidor local simulado.
+
+O teste automatizado não substitui a validação da área real selecionada e do dispositivo físico. O macOS precisa permitir acesso aos seus serviços gráficos; em ambientes isolados, `iconutil` ou Vision podem falhar apesar de os arquivos estarem corretos.
+
+## Fontes técnicas
+
+- [Elgato: perfis fornecidos por plugins](https://docs.elgato.com/streamdeck/sdk/guides/profiles/)
+- [Elgato: WebSocket e switchToProfile](https://docs.elgato.com/streamdeck/sdk/references/websocket/plugin/)
+- [Elgato: manifesto de plugins e perfis editáveis](https://docs.elgato.com/streamdeck/sdk/references/manifest/)
+- [Apple: SCScreenshotManager](https://developer.apple.com/documentation/screencapturekit/scscreenshotmanager)
+- [Apple: VNRecognizeTextRequest](https://developer.apple.com/documentation/vision/vnrecognizetextrequest)
