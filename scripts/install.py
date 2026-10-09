@@ -16,6 +16,8 @@ PLUGIN_NAME = 'com.alebialowas.edendeck.sdPlugin'
 
 def running(identifier):
     result = subprocess.run(['pgrep', '-f', identifier], capture_output=True)
+    if result.returncode not in (0, 1):
+        raise SystemExit('Não foi possível consultar os processos do macOS. Execute o instalador fora do sandbox.')
     return result.returncode == 0
 
 
@@ -23,14 +25,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--restart-stream-deck', action='store_true')
     parser.add_argument('--open', action='store_true')
-    parser.add_argument('--app-only', action='store_true', help='Instalar apenas o aplicativo, sem alterar o plugin ou encerrar o Stream Deck.')
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument('--app-only', action='store_true', help='Instalar apenas o aplicativo, sem alterar o plugin ou encerrar o Stream Deck.')
+    scope.add_argument('--plugin-only', action='store_true', help='Instalar apenas o plugin, mantendo o aplicativo já instalado aberto.')
     args = parser.parse_args()
     app = ROOT / 'dist' / APP_NAME
     plugin = ROOT / 'dist' / PLUGIN_NAME
-    for path in [app / 'Contents/MacOS/EdenDeck', plugin / 'EdenBridge', plugin / 'manifest.json']:
+    required = []
+    if not args.plugin_only:
+        required.append(app / 'Contents/MacOS/EdenDeck')
+    if not args.app_only:
+        required.extend([plugin / 'EdenBridge', plugin / 'manifest.json'])
+    for path in required:
         if not path.is_file():
             raise SystemExit('Execute bash scripts/build.sh antes de instalar.')
-    if running('/Eden Deck.app/Contents/MacOS/EdenDeck'):
+    if not args.plugin_only and running('/Eden Deck.app/Contents/MacOS/EdenDeck'):
         raise SystemExit('Encerre o Eden Deck antes de atualizar a instalação.')
     deck_running = not args.app_only and running('/Elgato Stream Deck.app/Contents/MacOS/Stream Deck')
     if deck_running and not args.restart_stream_deck:
@@ -51,6 +60,8 @@ def main():
                     (plugin, HOME_DIR / 'Library/Application Support/com.elgato.StreamDeck/Plugins' / PLUGIN_NAME)]
     if args.app_only:
         destinations = destinations[:1]
+    elif args.plugin_only:
+        destinations = destinations[1:]
     completed = []
     try:
         for source, dest in destinations:
@@ -76,10 +87,13 @@ def main():
     finally:
         if args.restart_stream_deck and not args.app_only:
             subprocess.run(['open', '-a', '/Applications/Elgato Stream Deck.app'], check=False)
-    report = {'app': str(destinations[0][1]), 'plugin': str(destinations[1][1]) if not args.app_only else None, 'backup': str(backup)}
+    installed_app = HOME_DIR / 'Applications' / APP_NAME
+    installed_plugin = HOME_DIR / 'Library/Application Support/com.elgato.StreamDeck/Plugins' / PLUGIN_NAME
+    report = {'app': str(installed_app) if installed_app.exists() else None,
+              'plugin': str(installed_plugin) if installed_plugin.exists() else None, 'backup': str(backup)}
     (ROOT / '.local' / 'installation.json').write_text(json.dumps(report, indent=2) + '\n')
     if args.open:
-        subprocess.run(['open', str(destinations[0][1])], check=True)
+        subprocess.run(['open', str(installed_app)], check=True)
     print(json.dumps(report, indent=2))
 
 

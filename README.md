@@ -41,6 +41,8 @@ O intervalo padrão é 1,5 segundo **entre o término de uma leitura e o início
 
 Se o encerramento do Stream Deck for cancelado, o instalador interrompe antes de alterar arquivos. Feche-o manualmente pelo menu Sair e repita a instalação. `python3 scripts/install.py --app-only --open` permite instalar apenas a interface enquanto o plugin aguarda a instalação.
 
+Se a interface já estiver instalada, conclua somente o plugin com `python3 scripts/install.py --plugin-only --restart-stream-deck --open`. Esse modo mantém o Eden Deck aberto.
+
 ## Correspondências e comportamento
 
 As regras ficam em `~/Library/Application Support/EdenDeck/settings.json`, com permissões de acesso restritas ao usuário. A UI permite editar os termos (um por linha) e desabilitar regras. Salve antes de selecionar outra regra; o teste digitado utiliza as regras salvas.
