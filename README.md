@@ -2,6 +2,8 @@
 
 Aplicativo local para macOS que lê o nome de um exame numa área da tela e seleciona o perfil correspondente no Stream Deck. Inclui um conversor do perfil Eden para perfis independentes por segmento corporal.
 
+**[Baixar o instalador para Mac](https://github.com/alebialowas/eden-streamdeck/releases/latest)** — na seção Assets da release, baixe `EdenDeck-Instalador.dmg`. Compatível com Intel e Apple Silicon; inclui os 30 perfis preparados. Como o repositório é privado, entre no GitHub com uma conta que tenha acesso. O Mac de destino não precisa de Codex ou Python.
+
 ## O que está incluído
 
 - 30 segmentos extraídos do Eden instalado, incluindo abdome, bacia, calcâneo, articulações, colunas e tórax.
@@ -13,10 +15,31 @@ Aplicativo local para macOS que lê o nome de um exame numa área da tela e sele
 
 ## Requisitos
 
-- macOS 15.2 ou posterior; compilação na arquitetura do Mac de destino.
+- macOS 15.2 ou posterior; o instalador universal atende Intel e Apple Silicon.
 - Elgato Stream Deck 6.6 ou posterior e dispositivo padrão de 15 teclas (tipo 0).
 - Para compilar: Command Line Tools da Apple (Swift) e Python 3.9 ou posterior.
 - Perfil de origem chamado **Eden**, ou caminho explícito para seu diretório `.sdProfile`.
+
+## Instalador para outro Mac
+
+No Mac que tem os perfis preparados, execute:
+
+```bash
+python3 scripts/package_installer.py
+```
+
+Isso compila para Intel e Apple Silicon e cria `dist/EdenDeck-Instalador.dmg`. O pacote contém um instalador nativo, o aplicativo, o plugin e os perfis preparados. Se houver configurações locais do Eden Deck, inclui as regras e parâmetros de leitura, removendo a área de captura e o identificador do dispositivo. Configurações existentes no Mac de destino são preservadas.
+
+Transfira o DMG para o outro Mac, abra-o e execute **Instalar Eden Deck**. O computador de destino precisa do macOS 15.2 ou posterior e do aplicativo Stream Deck 6.6 ou posterior, com dispositivo padrão de 15 teclas. Não precisa de Python, Swift, Codex, internet ou do perfil Eden de origem.
+
+1. Clique em **Instalar**. O instalador encerra o Eden Deck e o Stream Deck, instala no usuário atual e reabre os aplicativos.
+2. No Eden Deck, escolha o dispositivo e ative Abdome na aba **Correspondências**. Aceite a importação no Stream Deck.
+3. Volte ao instalador e clique em **Concluir perfis**. Ele usa a associação da importação nativa e adiciona apenas perfis ausentes; perfis já personalizados são preservados.
+4. Autorize a gravação de tela, selecione novamente a área do nome do exame e teste a leitura.
+
+O aplicativo fica em `~/Applications/Eden Deck.app`, e os backups em `~/Library/Application Support/EdenDeck/Backups/`. A leitura continua dependendo de início manual.
+
+O pacote usa assinatura local e não é notarizado pela Apple. Se o macOS bloquear a abertura, tente abrir e depois use **Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim**. O DMG contém os perfis pessoais e modelos de laudo; é disponibilizado como anexo de uma release no repositório privado, separado do código-fonte.
 
 ## Preparar, testar e instalar
 

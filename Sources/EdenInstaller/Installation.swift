@@ -1,0 +1,154 @@
+import Foundation
+
+struct InstallFailure: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
+struct Installation {
+    static let pluginID = "com.alebialowas.edendeck"
+    let home: URL
+    let payload: URL
+    private let fm = FileManager.default
+    var support: URL { home.appendingPathComponent("Library/Application Support/com.elgato.StreamDeck") }
+    var app: URL { home.appendingPathComponent("Applications/Eden Deck.app") }
+    var plugin: URL { support.appendingPathComponent("Plugins/\(Self.pluginID).sdPlugin") }
+    var profiles: URL { support.appendingPathComponent("ProfilesV3") }
+    var settings: URL { home.appendingPathComponent("Library/Application Support/EdenDeck/settings.json") }
+
+    func json(_ url: URL) throws -> [String: Any] {
+        guard let value = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any] else {
+            throw InstallFailure(message: "Arquivo inválido: \(url.lastPathComponent)")
+        }
+        return value
+    }
+
+    func backupDirectory() throws -> URL {
+        let destination = home.appendingPathComponent("Library/Application Support/EdenDeck/Backups/\(UUID().uuidString)")
+        try fm.createDirectory(at: destination, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        return destination
+    }
+
+    // Move previous installations aside; restore them if any replacement fails.
+    func install() throws -> URL {
+        let sources = [payload.appendingPathComponent("Eden Deck.app"), payload.appendingPathComponent("\(Self.pluginID).sdPlugin")]
+        for file in [sources[0].appendingPathComponent("Contents/MacOS/EdenDeck"), sources[1].appendingPathComponent("EdenBridge")] {
+            guard fm.isExecutableFile(atPath: file.path) else { throw InstallFailure(message: "O instalador está incompleto. Gere o pacote novamente.") }
+        }
+        let backup = try backupDirectory()
+        let destinations = [app, plugin]
+        var replaced: [(URL, URL?)] = []
+        var stages: [URL] = []
+        var addedSettings = false
+        do {
+            for (source, destination) in zip(sources, destinations) {
+                try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                let stage = destination.deletingLastPathComponent().appendingPathComponent(".eden-install-\(UUID().uuidString)")
+                stages.append(stage)
+                try fm.copyItem(at: source, to: stage)
+                let previous = backup.appendingPathComponent(destination.lastPathComponent)
+                let existed = fm.fileExists(atPath: destination.path)
+                if existed { try fm.moveItem(at: destination, to: previous) }
+                replaced.append((destination, existed ? previous : nil))
+                try fm.moveItem(at: stage, to: destination)
+            }
+            let sourceSettings = payload.appendingPathComponent("settings.json")
+            if !fm.fileExists(atPath: settings.path), fm.fileExists(atPath: sourceSettings.path) {
+                try fm.createDirectory(at: settings.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                try fm.copyItem(at: sourceSettings, to: settings)
+                addedSettings = true
+                try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: settings.path)
+            }
+        } catch {
+            var recoveryErrors: [String] = []
+            for (destination, previous) in replaced.reversed() {
+                do {
+                    if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
+                    if let previous { try fm.moveItem(at: previous, to: destination) }
+                } catch { recoveryErrors.append(error.localizedDescription) }
+            }
+            if addedSettings { try? fm.removeItem(at: settings) }
+            for stage in stages { try? fm.removeItem(at: stage) }
+            if !recoveryErrors.isEmpty {
+                throw InstallFailure(message: "Falha na instalação e na restauração. Backup: \(backup.path). \(recoveryErrors.joined(separator: "; "))")
+            }
+            throw error
+        }
+        return backup
+    }
+
+    func missingProfiles() throws -> [(URL, [String: Any])] {
+        let manifest = try json(plugin.appendingPathComponent("manifest.json"))
+        guard manifest["UUID"] as? String == Self.pluginID,
+              let bundled = manifest["Profiles"] as? [[String: Any]] else {
+            throw InstallFailure(message: "Instale primeiro o aplicativo e o plugin.")
+        }
+        let folders = (try? fm.contentsOfDirectory(at: profiles, includingPropertiesForKeys: nil)) ?? []
+        var installed: [String: [String: Any]] = [:]
+        for folder in folders where folder.pathExtension == "sdProfile" {
+            let metadata = try json(folder.appendingPathComponent("manifest.json"))
+            if metadata["InstalledByPluginUUID"] as? String == Self.pluginID, let name = metadata["PreconfiguredName"] as? String {
+                guard installed[name] == nil else { throw InstallFailure(message: "Há perfis duplicados. Revise-os no Stream Deck antes de continuar.") }
+                installed[name] = metadata
+            }
+        }
+        guard let first = installed.values.first, let device = first["Device"] as? [String: Any] else {
+            throw InstallFailure(message: "No Eden Deck, escolha o dispositivo, abra Correspondências, selecione Abdome e clique em Ativar perfil agora. Aceite a importação no Stream Deck e tente novamente.")
+        }
+        guard installed.values.allSatisfy({ ($0["Device"] as? NSDictionary)?.isEqual(to: device) == true }) else {
+            throw InstallFailure(message: "Há perfis associados a dispositivos diferentes. Revise a instalação no Stream Deck.")
+        }
+        var missing: [(URL, [String: Any])] = []
+        let index = try json(payload.appendingPathComponent("profile-index.json"))
+        for profile in bundled {
+            guard let name = profile["Name"] as? String, let folder = index[name] as? String,
+                  !folder.contains("/"), folder.hasSuffix(".sdProfile") else {
+                throw InstallFailure(message: "Índice de perfis inválido.")
+            }
+            if installed[name] != nil { continue }
+            guard !fm.fileExists(atPath: profiles.appendingPathComponent(folder).path) else {
+                throw InstallFailure(message: "Já existe um perfil com o mesmo identificador sem associação ao plugin. Revise-o no Stream Deck.")
+            }
+            let source = payload.appendingPathComponent("Profiles/\(folder)")
+            var metadata = try json(source.appendingPathComponent("manifest.json"))
+            guard let expected = metadata["Device"] as? [String: Any],
+                  let model = expected["Model"] as? String, model == device["Model"] as? String else {
+                throw InstallFailure(message: "O modelo do Stream Deck não corresponde aos perfis de 15 teclas.")
+            }
+            metadata["Device"] = device
+            metadata["InstalledByPluginUUID"] = Self.pluginID
+            metadata["PreconfiguredName"] = name
+            metadata["ReadOnly"] = false
+            missing.append((source, metadata))
+        }
+        return missing
+    }
+
+    // Stream Deck must be closed before calling this, so its metadata is flushed.
+    func completeProfiles() throws -> (Int, URL?) {
+        let missing = try missingProfiles()
+        if missing.isEmpty { return (0, nil) }
+        let backup = try backupDirectory()
+        try fm.copyItem(at: profiles, to: backup.appendingPathComponent("ProfilesV3"))
+        let preferences = home.appendingPathComponent("Library/Preferences/com.elgato.StreamDeck.plist")
+        if fm.fileExists(atPath: preferences.path) { try fm.copyItem(at: preferences, to: backup.appendingPathComponent(preferences.lastPathComponent)) }
+        var added: [URL] = []
+        let stage = support.appendingPathComponent(".eden-profiles-\(UUID().uuidString)")
+        try fm.createDirectory(at: stage, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: stage) }
+        do {
+            for (source, metadata) in missing {
+                let temporary = stage.appendingPathComponent(source.lastPathComponent)
+                try fm.copyItem(at: source, to: temporary)
+                try JSONSerialization.data(withJSONObject: metadata, options: [.prettyPrinted, .sortedKeys]).write(to: temporary.appendingPathComponent("manifest.json"), options: .atomic)
+                let destination = profiles.appendingPathComponent(source.lastPathComponent)
+                try fm.moveItem(at: temporary, to: destination)
+                added.append(destination)
+            }
+        } catch {
+            for destination in added { try? fm.removeItem(at: destination) }
+            throw error
+        }
+        return (missing.count, backup)
+    }
+}

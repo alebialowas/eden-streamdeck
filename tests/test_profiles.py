@@ -85,10 +85,13 @@ class ProfileTests(unittest.TestCase):
         if not report_path.exists():
             self.skipTest('Perfis pessoais não disponíveis neste checkout.')
         report = profiles.read(report_path)
-        source = Path(report['source'])
-        if not source.exists():
-            self.skipTest('Origem pessoal não disponível neste checkout.')
-        source_pages = [profiles.read(p) for p in (source / 'Profiles').glob('*/manifest.json')]
+        backup = Path(report['backup'])
+        if not backup.exists():
+            self.skipTest('Backup de origem não disponível neste checkout.')
+        # Stream Deck can rewrite action IDs after preparation. Compare against
+        # the exact source snapshot used by the generator, not the live profile.
+        _, snapshot_pages = archive_pages(backup)
+        source_pages = list(snapshot_pages.values())
         def text_counter(pages):
             return collections.Counter(json.dumps(a, sort_keys=True) for pg in pages for a in profiles.actions(pg) if a.get('UUID') == 'com.elgato.streamdeck.system.text')
         generated = []
@@ -102,10 +105,9 @@ class ProfileTests(unittest.TestCase):
                         self.assertIn(a['Settings']['ProfileUUID'], pp)
         self.assertEqual(text_counter(source_pages), text_counter(generated))
         self.assertEqual(len(report['segments']), 30)
-        with zipfile.ZipFile(report['backup']) as z:
-            for p in source.rglob('*'):
-                if p.is_file():
-                    self.assertEqual(z.read(str(Path(source.name) / p.relative_to(source))), p.read_bytes())
+        for segment in report['segments']:
+            archive = ROOT / '.local/prepared' / (profiles.PLUGIN + '.sdPlugin') / 'profiles' / (segment['id'] + '.streamDeckProfile')
+            self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(), segment['archiveSHA256'])
 
 
 if __name__ == '__main__':
