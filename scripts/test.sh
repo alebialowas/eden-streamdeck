@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 mkdir -p .build/cache
 swiftc -swift-version 5 -module-cache-path .build/cache Sources/EdenInstaller/Installation.swift tests/InstallerTests.swift -o .build/installer-tests
 .build/installer-tests
+python3 -m unittest discover -s tests -p 'test_snapshot.py' -v
 python3 -m unittest discover -s tests -p 'test_profiles.py' -v
 python3 -m unittest discover -s tests -p 'test_install_profiles.py' -v
 swiftc -swift-version 5 -module-cache-path .build/cache Sources/Shared/Models.swift Sources/Shared/Matcher.swift tests/MatcherTests.swift -o .build/matcher-tests

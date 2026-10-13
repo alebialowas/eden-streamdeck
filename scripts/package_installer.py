@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Build an offline, universal macOS installer with prepared personal profiles."""
+import argparse
+import hashlib
 import json
 import os
 import plistlib
@@ -13,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / 'dist'
 INSTALLER = 'Instalar Eden Deck.app'
 PLUGIN = 'com.alebialowas.edendeck.sdPlugin'
+INSTALLER_VERSION = '1.1.0'
 
 
 def run(*args, **kwargs):
@@ -61,7 +64,20 @@ def extract_profiles(plugin, destination):
 
 
 def main():
-    run('bash', 'scripts/build.sh', env={**os.environ, 'EDEN_ARCHS': 'arm64 x86_64'})
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--settings', type=Path, help='Configurações portáveis explícitas; nunca lê o home automaticamente.')
+    parser.add_argument('--original-profile', type=Path, help='Captura explícita do perfil Eden original, sem associação ao plugin.')
+    parser.add_argument('--initial-profile', type=Path, help='Referência portátil do perfil inicial; nunca ativa perfis automaticamente.')
+    parser.add_argument('--format', choices=['zip', 'dmg'], default='zip')
+    parser.add_argument('--skip-build', action='store_true', help='Reusar somente um build universal já validado.')
+    args = parser.parse_args()
+    if not args.skip_build:
+        run('bash', 'scripts/build.sh', env={**os.environ, 'EDEN_ARCHS': 'arm64 x86_64'})
+    for binary in [DIST / 'Eden Deck.app/Contents/MacOS/EdenDeck', DIST / PLUGIN / 'EdenBridge']:
+        arches = subprocess.check_output(['lipo', '-archs', str(binary)], text=True).split()
+        if not {'arm64', 'x86_64'}.issubset(arches):
+            raise ValueError('O build precisa conter arm64 e x86_64.')
+    run('codesign', '--verify', '--deep', '--strict', str(DIST / 'Eden Deck.app'))
     with tempfile.TemporaryDirectory(prefix='eden-installer-', dir=ROOT / '.build') as temporary:
         staging = Path(temporary)
         app = staging / INSTALLER
@@ -75,17 +91,34 @@ def main():
             shutil.copytree(DIST / name, payload / name)
         index = extract_profiles(payload / PLUGIN, payload / 'Profiles')
         (payload / 'profile-index.json').write_text(json.dumps(index, indent=2) + '\n')
-        current = Path.home() / 'Library/Application Support/EdenDeck/settings.json'
-        if current.exists():
-            settings = json.loads(current.read_text())
-            # Carry matching rules and timing; screen and hardware belong to the new Mac.
-            settings = {key: settings[key] for key in ('version', 'interval', 'confirmations', 'threshold', 'rules') if key in settings}
+        if args.original_profile:
+            original_index = extract_profiles(args.original_profile, payload / 'OriginalProfiles')
+            if set(original_index) != {'profiles/eden-original'}:
+                raise ValueError('A migração adicional deve conter apenas o Eden original.')
+            (payload / 'original-profile-index.json').write_text(json.dumps(original_index, indent=2) + '\n')
+        if args.initial_profile:
+            from snapshot_current import inspect
+            initial = json.loads(args.initial_profile.read_text())
+            inspect(initial)
+            if initial.get('autoActivate') is not False or (initial.get('profile') is not None and initial['profile'] not in index):
+                raise ValueError('Referência inicial de perfil inválida.')
+            (payload / 'initial-profile.json').write_text(json.dumps(initial, ensure_ascii=False, indent=2) + '\n')
+        if args.settings:
+            from snapshot_current import inspect
+            settings = json.loads(args.settings.read_text())
+            settings = {key: settings[key] for key in ('version', 'interval', 'confirmations', 'threshold', 'rules')}
             settings['deviceID'] = ''
+            inspect(settings)
+            if {r['profile'] for r in settings['rules']} != set(index):
+                raise ValueError('Regras e perfis do pacote não correspondem.')
             (payload / 'settings.json').write_text(json.dumps(settings, ensure_ascii=False, indent=2) + '\n')
+        hashes = {p.relative_to(payload).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                  for p in payload.rglob('*') if p.is_file()}
+        (payload / 'integrity.json').write_text(json.dumps(hashes, sort_keys=True, indent=2) + '\n')
         shutil.copy2(DIST / 'Eden Deck.app/Contents/Resources/EdenDeck.icns', resources / 'EdenDeck.icns')
         info = dict(CFBundleName='Instalar Eden Deck', CFBundleDisplayName='Instalar Eden Deck',
                     CFBundleIdentifier='com.alebialowas.edendeck.installer', CFBundleExecutable='EdenInstaller',
-                    CFBundlePackageType='APPL', CFBundleShortVersionString='1.0.0', CFBundleVersion='1',
+                    CFBundlePackageType='APPL', CFBundleShortVersionString=INSTALLER_VERSION, CFBundleVersion='2',
                     LSMinimumSystemVersion='15.2', CFBundleIconFile='EdenDeck', NSHighResolutionCapable=True)
         (contents / 'Info.plist').write_bytes(plistlib.dumps(info))
         slices = []
@@ -113,13 +146,30 @@ def main():
             'O aplicativo fica em ~/Applications/Eden Deck.app.\n'
             'Backups ficam em ~/Library/Application Support/EdenDeck/Backups.\n'
             'Configurações existentes são preservadas. Em uma instalação nova, as regras e os tempos do Mac de origem são usados quando incluídos no pacote.\n'
-            'Selecione o dispositivo e a área da tela novamente e autorize a gravação de tela.\n\n'
+            'Selecione o dispositivo e a área da tela novamente e autorize a gravação de tela.\n'
+            'Quando incluído, o menu Eden original fica disponível sem ativação automática. Selecione o perfil inicial indicado na janela.\n'
+            'Uma hotkey do original conserva códigos -1; revise sua configuração no Stream Deck. O instalador não inventa teclas.\n\n'
             'Este pacote tem assinatura local, sem notarização Apple. Se o macOS bloquear a abertura, tente abrir e depois use Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim.\n'
             'O pacote contém seus perfis e modelos de laudo; compartilhe apenas com quem deve recebê-los.\n', encoding='utf-8')
-        image = DIST / 'EdenDeck-Instalador.dmg'
-        run('hdiutil', 'create', '-ov', '-format', 'UDZO', '-volname', 'Instalar Eden Deck',
-            '-srcfolder', str(image_root), str(image))
-        print(f'Instalador universal: {image}\nPerfis incluídos: {len(index)}')
+        image = DIST / ('EdenDeck-Instalador-' + INSTALLER_VERSION + '.' + args.format)
+        if args.format == 'dmg':
+            run('hdiutil', 'create', '-ov', '-format', 'UDZO', '-volname', 'Instalar Eden Deck',
+                '-srcfolder', str(image_root), str(image))
+        else:
+            if image.exists():
+                image.unlink()
+            run('ditto', '-c', '-k', '--norsrc', '--noextattr', '--noqtn', '--keepParent', str(image_root), str(image))
+        checksum = hashlib.sha256(image.read_bytes()).hexdigest()
+        source_commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+        release_manifest = {'version': INSTALLER_VERSION, 'sourceCommit': source_commit,
+                            'artifact': image.name, 'sha256': checksum, 'operationalProfiles': len(index),
+                            'originalProfiles': len(original_index) if args.original_profile else 0,
+                            'architectures': ['arm64', 'x86_64'], 'minimumMacOS': '15.2',
+                            'minimumStreamDeck': '6.6', 'deviceModel': '20GBA9901',
+                            'automaticActivation': False, 'personalTemplatesIncluded': True}
+        (DIST / ('EdenDeck-Instalador-' + INSTALLER_VERSION + '-manifest.json')).write_text(json.dumps(release_manifest, indent=2) + '\n')
+        (DIST / ('EdenDeck-Instalador-' + INSTALLER_VERSION + '-SHA256SUMS.txt')).write_text(checksum + '  ' + image.name + '\n')
+        print(f'Instalador universal: {image}\nPerfis operacionais: {len(index)}; originais: {len(original_index) if args.original_profile else 0}')
 
 
 if __name__ == '__main__':

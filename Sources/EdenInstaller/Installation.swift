@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 struct InstallFailure: LocalizedError {
     let message: String
@@ -23,6 +24,28 @@ struct Installation {
         return value
     }
 
+    // All payload bytes are checked before changing the target home.
+    func validatePayload() throws {
+        let hashes = try json(payload.appendingPathComponent("integrity.json"))
+        guard !hashes.isEmpty else { throw InstallFailure(message: "Pacote sem inventário de integridade.") }
+        var found = Set<String>()
+        guard let walker = fm.enumerator(at: payload, includingPropertiesForKeys: [.isSymbolicLinkKey, .isRegularFileKey]) else {
+            throw InstallFailure(message: "Pacote indisponível.")
+        }
+        for case let file as URL in walker {
+            let values = try file.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+            guard values.isSymbolicLink != true else { throw InstallFailure(message: "Link simbólico inesperado no pacote.") }
+            if values.isRegularFile == true {
+                let relative = String(file.resolvingSymlinksInPath().path.dropFirst(payload.resolvingSymlinksInPath().path.count + 1))
+                if relative == "integrity.json" { continue }
+                found.insert(relative)
+                let hash = SHA256.hash(data: try Data(contentsOf: file)).map { String(format: "%02x", $0) }.joined()
+                guard hashes[relative] as? String == hash else { throw InstallFailure(message: "Pacote incompleto ou alterado; gere-o novamente.") }
+            }
+        }
+        guard found == Set(hashes.keys) else { throw InstallFailure(message: "Inventário do pacote não corresponde aos arquivos.") }
+    }
+
     func backupDirectory() throws -> URL {
         let destination = home.appendingPathComponent("Library/Application Support/EdenDeck/Backups/\(UUID().uuidString)")
         try fm.createDirectory(at: destination, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -31,6 +54,7 @@ struct Installation {
 
     // Move previous installations aside; restore them if any replacement fails.
     func install() throws -> URL {
+        try validatePayload()
         let sources = [payload.appendingPathComponent("Eden Deck.app"), payload.appendingPathComponent("\(Self.pluginID).sdPlugin")]
         for file in [sources[0].appendingPathComponent("Contents/MacOS/EdenDeck"), sources[1].appendingPathComponent("EdenBridge")] {
             guard fm.isExecutableFile(atPath: file.path) else { throw InstallFailure(message: "O instalador está incompleto. Gere o pacote novamente.") }
@@ -78,6 +102,7 @@ struct Installation {
     }
 
     func missingProfiles() throws -> [(URL, [String: Any])] {
+        try validatePayload()
         let manifest = try json(plugin.appendingPathComponent("manifest.json"))
         guard manifest["UUID"] as? String == Self.pluginID,
               let bundled = manifest["Profiles"] as? [[String: Any]] else {
@@ -93,7 +118,7 @@ struct Installation {
             }
         }
         guard let first = installed.values.first, let device = first["Device"] as? [String: Any] else {
-            throw InstallFailure(message: "No Eden Deck, escolha o dispositivo, abra Correspondências, selecione Abdome e clique em Ativar perfil agora. Aceite a importação no Stream Deck e tente novamente.")
+            throw InstallFailure(message: "No Eden Deck, escolha o dispositivo, abra Correspondências, selecione o perfil inicial indicado na janela e clique em Ativar perfil agora. Aceite a importação no Stream Deck e tente novamente.")
         }
         guard installed.values.allSatisfy({ ($0["Device"] as? NSDictionary)?.isEqual(to: device) == true }) else {
             throw InstallFailure(message: "Há perfis associados a dispositivos diferentes. Revise a instalação no Stream Deck.")
@@ -102,7 +127,7 @@ struct Installation {
         let index = try json(payload.appendingPathComponent("profile-index.json"))
         for profile in bundled {
             guard let name = profile["Name"] as? String, let folder = index[name] as? String,
-                  !folder.contains("/"), folder.hasSuffix(".sdProfile") else {
+                  !folder.contains("/"), !folder.contains("\\"), folder != "..", folder.hasSuffix(".sdProfile") else {
                 throw InstallFailure(message: "Índice de perfis inválido.")
             }
             if installed[name] != nil { continue }
@@ -120,6 +145,38 @@ struct Installation {
             metadata["PreconfiguredName"] = name
             metadata["ReadOnly"] = false
             missing.append((source, metadata))
+        }
+        // The original menu is independent of the plugin and never gets an OCR rule.
+        let originalIndex = payload.appendingPathComponent("original-profile-index.json")
+        if fm.fileExists(atPath: originalIndex.path) {
+            let originals = try json(originalIndex)
+            guard originals.count == 1, let folder = originals["profiles/eden-original"] as? String,
+                  !folder.contains("/"), !folder.contains("\\"), folder.hasSuffix(".sdProfile") else {
+                throw InstallFailure(message: "Índice do Eden original inválido.")
+            }
+            let source = payload.appendingPathComponent("OriginalProfiles/\(folder)")
+            var metadata = try json(source.appendingPathComponent("manifest.json"))
+            guard metadata["Name"] as? String == "Eden",
+                  (metadata["Device"] as? [String: String])?["Model"] == device["Model"] as? String else {
+                throw InstallFailure(message: "O Eden original não corresponde ao dispositivo de destino.")
+            }
+            let candidates = try folders.filter { folder in
+                guard folder.pathExtension == "sdProfile" else { return false }
+                let existing = try json(folder.appendingPathComponent("manifest.json"))
+                return (existing["Name"] as? String)?.lowercased() == "eden" &&
+                    (existing["Device"] as? NSDictionary)?.isEqual(to: device) == true
+            }
+            guard candidates.count <= 1 else {
+                throw InstallFailure(message: "Há mais de um Eden original neste dispositivo; revise no Stream Deck.")
+            }
+            if candidates.isEmpty {
+                guard !fm.fileExists(atPath: profiles.appendingPathComponent(folder).path) else {
+                    throw InstallFailure(message: "O identificador do Eden original já existe; nenhum perfil será substituído.")
+                }
+                metadata["Device"] = device
+                // Do not register it as a plugin profile or change Stream Deck preferences.
+                missing.append((source, metadata))
+            }
         }
         return missing
     }

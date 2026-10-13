@@ -20,7 +20,8 @@ final class InstallerDelegate: NSObject, NSApplicationDelegate {
         let title = NSTextField(labelWithString: "Eden Deck no seu Mac")
         title.font = .boldSystemFont(ofSize: 25)
         stack.addArrangedSubview(title)
-        let steps = NSTextField(wrappingLabelWithString: "1. Instale o aplicativo e o plugin. Os aplicativos abertos serão encerrados; versões anteriores recebem backup.\n\n2. No Eden Deck, escolha o dispositivo. Em Correspondências, selecione Abdome e clique em Ativar perfil agora. Aceite a importação no Stream Deck.\n\n3. Volte aqui e clique em Concluir perfis para adicionar os perfis ausentes.\n\n4. Autorize a gravação de tela, selecione a área do nome do exame e teste a leitura antes de iniciar.")
+        let initialName = ((try? installation.json(installation.payload.appendingPathComponent("initial-profile.json")))?["name"] as? String) ?? "Abdome"
+        let steps = NSTextField(wrappingLabelWithString: "1. Instale o aplicativo e o plugin. Os aplicativos abertos serão encerrados; versões anteriores recebem backup.\n\n2. No Eden Deck, escolha o dispositivo. Em Correspondências, selecione \(initialName) e clique em Ativar perfil agora. Aceite a importação no Stream Deck.\n\n3. Volte aqui e clique em Concluir perfis para adicionar os perfis ausentes e o menu Eden original. O original ficará disponível sem ativação automática.\n\n4. Autorize a gravação de tela, selecione a área do nome do exame e teste a leitura antes de iniciar.")
         steps.font = .systemFont(ofSize: 14)
         stack.addArrangedSubview(steps)
         let buttons = NSStackView()
@@ -93,6 +94,7 @@ final class InstallerDelegate: NSObject, NSApplicationDelegate {
         defer { busy = false }
         do {
             let deck = try deckURL()
+            try installation.validatePayload()
             try closeApplications(["com.elgato.StreamDeck", "com.alebialowas.edendeck.app"])
             defer { open(deck) }
             let backup = try installation.install()
@@ -119,7 +121,7 @@ final class InstallerDelegate: NSObject, NSApplicationDelegate {
             try closeApplications(["com.elgato.StreamDeck", "com.alebialowas.edendeck.app"])
             defer { open(deck); open(installation.app) }
             let (count, backup) = try installation.completeProfiles()
-            status.stringValue = count == 0 ? "Todos os perfis já estão instalados. Selecione a área do exame e teste a leitura no Eden Deck." : "\(count) perfis adicionados. Backup: \(backup!.path)\nAgora selecione a área do exame e teste a leitura no Eden Deck."
+            status.stringValue = count == 0 ? "Todos os perfis já estão instalados. Selecione a área do exame e teste a leitura no Eden Deck." : "\(count) perfis adicionados. Backup: \(backup!.path)\nSelecione o perfil inicial indicado no Stream Deck, configure a área e teste a leitura. O menu Eden original está disponível sem troca automática."
         } catch { show(error) }
     }
 
