@@ -1,0 +1,48 @@
+name: Windows installer
+on:
+  push:
+    branches: [codex/windows-port]
+    paths: ['Windows/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+concurrency:
+  group: eden-windows-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Download pinned private macOS migration payload
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force .local/macos-release | Out-Null
+          gh release download v1.1.0-migration --repo $env:GITHUB_REPOSITORY --pattern EdenDeck-Instalador-1.1.0.zip --dir .local/macos-release
+          if ($LASTEXITCODE -ne 0) { throw 'Private migration download failed' }
+      - name: Build, verify payload, install and uninstall
+        shell: pwsh
+        run: ./Windows/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EdenDeck-Windows-${{ github.sha }}
+          path: |
+            dist/windows/*.exe
+            dist/windows/*.json
+            dist/windows/*.txt
+          if-no-files-found: error
+      - name: Publish private Windows prerelease
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = 'v1.2.0-windows-preview.' + $env:GITHUB_SHA.Substring(0,7)
+          gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --latest=false --title 'Eden Deck Windows 1.2.0 preview' --notes-file Windows/RELEASE.md dist/windows/*.exe dist/windows/*.json dist/windows/*.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Private release publication failed' }

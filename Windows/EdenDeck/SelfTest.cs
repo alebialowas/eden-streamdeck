@@ -1,0 +1,38 @@
+using System.Text.Json.Nodes;
+namespace EdenDeck;
+static class SelfTest
+{
+    public static int Run(){
+        string root=Path.Combine(Path.GetTempPath(),"eden-test-"+Guid.NewGuid());Environment.SetEnvironmentVariable("EDEN_DECK_DATA_DIR",root);
+        int count=0;void Check(bool ok,string label){if(!ok)throw new Exception(label);count++;}
+        try{
+            Rule hand=new("hand","Mão","profiles/mao",["mão"]),foot=new("foot","Pé","profiles/pe",["pé"]),bone=new("bone","Idade óssea","profiles/ossea",["idade óssea mão"]),lung=new("lung","Pulmão","profiles/pulmao",["pulmão"]);
+            Rule[] rules=[hand,foot,bone,lung];
+            Check(Matcher.Normalize("MÃO / Pé")=="mao pe","diacritics");
+            Check(Matcher.Match("pulmão",rules,.86)==lung,"word boundary");
+            Check(Matcher.Match("pelve",rules,.86)==null,"short aliases");
+            Check(Matcher.Match("idade óssea mão",rules,.86)==bone,"specific phrase");
+            Check(Matcher.Match("mão e pé",rules,.86)==null,"ambiguity");
+            Check(Matcher.Match("pulmao",rules,.86)==lung,"normalization");
+            Check(Matcher.Match("pulmãp",rules,.8)==lung,"one OCR edit");
+            using(var bmp=new System.Drawing.Bitmap(950,130)) {
+                using(var graphics=System.Drawing.Graphics.FromImage(bmp)) { graphics.Clear(System.Drawing.Color.White);using var font=new System.Drawing.Font("Arial",42);graphics.DrawString("EXAME ABDOME",font,System.Drawing.Brushes.Black,10,25); }
+                using var image=new MemoryStream();bmp.Save(image,System.Drawing.Imaging.ImageFormat.Png);
+                Check(Matcher.Normalize(Capture.Recognize(image.ToArray())).Contains("abdome"),"offline Portuguese OCR synthetic bitmap");
+            }
+            Store.Write("command.json",new Command("deck","profiles/mao"));var old=Store.Read<Command>("command.json")!;
+            var bridge=new Bridge("test",JsonNode.Parse("{\"Profiles\":[{\"Name\":\"profiles/mao\"}]}")!);
+            bridge.Handle(JsonNode.Parse("{\"event\":\"deviceDidConnect\",\"device\":\"deck\",\"deviceInfo\":{\"type\":0,\"name\":\"test\"}}")!);
+            bridge.Poll().GetAwaiter().GetResult();Check(Store.Read<Status>("bridge-status.json")!.CommandState=="idle","startup does not replay");
+            Store.Write("command.json",new Command("deck","profiles/other"));bridge.Poll().GetAwaiter().GetResult();Check(Store.Read<Status>("bridge-status.json")!.CommandState=="error","unknown profile");
+            Store.Write("command.json",new Command("deck","profiles/mao"){CreatedAt=Store.Now-6});bridge.Poll().GetAwaiter().GetResult();Check(Store.Read<Status>("bridge-status.json")!.CommandState=="error","expired command");
+            Store.Write("command.json",new Command("deck","","cancel"));bridge.Poll().GetAwaiter().GetResult();Check(Store.Read<Status>("bridge-status.json")!.CommandState=="cancelled","cancel");
+            bridge.Handle(JsonNode.Parse("{\"event\":\"willAppear\",\"device\":\"deck\",\"action\":\"com.alebialowas.edendeck.control\",\"payload\":{\"settings\":{\"profile\":\"mao\"}}}")!);
+            Store.Write("command.json",new Command("deck","profiles/mao"));bridge.Poll().GetAwaiter().GetResult();Check(Store.Read<Status>("bridge-status.json")!.CommandState=="confirmed","visible marker");
+            bridge.Handle(JsonNode.Parse("{\"event\":\"deviceDidDisconnect\",\"device\":\"deck\"}")!);Check(Store.Read<Status>("bridge-status.json")!.Devices.Count==0,"disconnect");
+            File.WriteAllText(Path.Combine(root,"command.json"),"{");Check(Store.Read<Command>("command.json")==null,"partial JSON");
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"self-test-result.txt"),$"PASS: {count} checks; synthetic offline OCR, matcher, bridge events, cancellation and atomic JSON. No hardware tested.");return 0;
+        }catch(Exception e){File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"self-test-result.txt"),"FAIL: "+e);return 1;}
+        finally{if(Directory.Exists(root))Directory.Delete(root,true);}
+    }
+}
