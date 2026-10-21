@@ -16,7 +16,7 @@ static class Integration
         finally{if(Directory.Exists(stage))Directory.Delete(stage,true);}
         MessageBox.Show("Integração instalada. Abra o Stream Deck, aceite a importação de Cavum pelo plugin, depois feche o Stream Deck e clique em Concluir perfis. Backups em "+Path.Combine(Store.Root,"backups"),"Eden Deck");
     }
-    public static void Complete(){
+    public static void Complete(bool notify=true){
         Closed();string destination=Path.Combine(Support,"ProfilesV3");
         var index=JsonNode.Parse(File.ReadAllText(Path.Combine(Payload,"profile-index.json")))!.AsObject();
         var original=JsonNode.Parse(File.ReadAllText(Path.Combine(Payload,"original-profile-index.json")))!.AsObject();
@@ -53,6 +53,6 @@ static class Integration
             Store.Write("profile-installation.json",new {backup,added=added.Select(Path.GetFileName).ToArray()});
         }catch{foreach(var target in added)Directory.Delete(target,true);throw;}
         finally{if(Directory.Exists(stage))Directory.Delete(stage,true);}
-        MessageBox.Show("Perfis concluídos. Abra Stream Deck e selecione Cavum manualmente. O menu Eden original também está disponível. Teste em um editor sem dados de pacientes antes de usar no aplicativo de laudos.","Eden Deck");
+        if(notify) MessageBox.Show("Perfis concluídos. Abra Stream Deck e selecione Cavum manualmente. O menu Eden original também está disponível. Teste em um editor sem dados de pacientes antes de usar no aplicativo de laudos.","Eden Deck");
     }
 }

@@ -1,7 +1,7 @@
-import hashlib, importlib.util, json, pathlib, tempfile, unittest, zipfile
+import hashlib, importlib.util, json, os, pathlib, tempfile, unittest, zipfile
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 spec=importlib.util.spec_from_file_location('windows_payload',ROOT/'Windows/prepare_payload.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
-SOURCE=pathlib.Path('/Users/alexandrebialowas/Documents/Codex/2026-10-13/task-2/eden-streamdeck/dist/EdenDeck-Instalador-1.1.0.zip')
+SOURCE=pathlib.Path(os.environ.get('EDEN_MACOS_RELEASE_SOURCE',str(ROOT/'.local/macos-release/EdenDeck-Instalador-1.1.0.zip')))
 class PayloadTests(unittest.TestCase):
  def test_reject_shortcut(self):
   with self.assertRaises(ValueError):m.convert_hotkey({'VKeyCode':65})

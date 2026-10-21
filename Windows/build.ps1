@@ -3,6 +3,7 @@ function Invoke-Checked([scriptblock]$Command) { & $Command; if ($LASTEXITCODE -
 $Root = Split-Path $PSScriptRoot -Parent
 Set-Location $Root
 New-Item -ItemType Directory -Force dist/windows | Out-Null
+Invoke-Checked { python -m unittest discover -s Windows/tests -v }
 Invoke-Checked { python Windows/prepare_payload.py .local/macos-release/EdenDeck-Instalador-1.1.0.zip .local/windows-payload }
 Invoke-Checked { dotnet publish Windows/EdenDeck/EdenDeck.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist/windows/app }
 # Bundle the official Portuguese LSTM model and verify its immutable-source hash.
