@@ -1,7 +1,7 @@
 using System.Drawing.Imaging;
 using Tesseract;
 namespace EdenDeck;
-static class Capture
+static class ScreenCapture
 {
     public static string Layout => string.Join(";",Screen.AllScreens.Select(s=>$"{s.DeviceName}:{s.Bounds}:{s.Primary}"));
     public static async Task<string> Read(Region r)
@@ -10,7 +10,7 @@ static class Capture
         if(r.Width>4096 || r.Height>4096) throw new InvalidOperationException("Selecione uma região menor.");
         using var bmp=new Bitmap(r.Width,r.Height,PixelFormat.Format32bppArgb);
         using(var g=Graphics.FromImage(bmp)) g.CopyFromScreen(r.X,r.Y,0,0,bmp.Size);
-        using var memory=new MemoryStream(); bmp.Save(memory,ImageFormat.Png);
+        using var memory=new MemoryStream(); bmp.Save(memory,System.Drawing.Imaging.ImageFormat.Png);
         byte[] bytes=memory.ToArray();
         return await Task.Run(()=>Recognize(bytes));
     }
@@ -31,7 +31,7 @@ sealed class Selector:Form
         KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Escape) Close();};
         MouseDown+=(_,e)=>{start=e.Location;};
         MouseMove+=(_,e)=>{if(e.Button==MouseButtons.Left){selection=Rectangle.FromLTRB(Math.Min(start.X,e.X),Math.Min(start.Y,e.Y),Math.Max(start.X,e.X),Math.Max(start.Y,e.Y));Invalidate();}};
-        MouseUp+=(_,e)=>{if(selection.Width>=4 && selection.Height>=4) Selected=new(Left+selection.X,Top+selection.Y,selection.Width,selection.Height,Capture.Layout);Close();};
+        MouseUp+=(_,e)=>{if(selection.Width>=4 && selection.Height>=4) Selected=new(Left+selection.X,Top+selection.Y,selection.Width,selection.Height,ScreenCapture.Layout);Close();};
     }
     protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);using var pen=new Pen(Color.White,3);e.Graphics.DrawRectangle(pen,selection);}
 }
@@ -96,7 +96,7 @@ sealed class Desktop:Form
     async Task Loop(int generation){while(running && generation==epoch){await Read(true);await Task.Delay(TimeSpan.FromSeconds(settings.Interval));}}
     async Task Read(bool automatic){
         if(busy || settings.Region==null)return;busy=true;int generation=epoch;
-        try{string value=await Capture.Read(settings.Region);if(generation!=epoch)return;text.Text=value;var rule=Matcher.Match(value,settings.Rules,settings.Threshold);status.Text=rule?.Name??"Sem correspondência segura ou leitura ambígua.";
+        try{string value=await ScreenCapture.Read(settings.Region);if(generation!=epoch)return;text.Text=value;var rule=Matcher.Match(value,settings.Rules,settings.Threshold);status.Text=rule?.Name??"Sem correspondência segura ou leitura ambígua.";
             if(automatic && running){if(candidate==rule?.Profile && rule!=null)count++;else{candidate=rule?.Profile;count=rule==null?0:1;}if(rule!=null && count>=settings.Confirmations && pending==null && last!=rule.Profile)Switch(rule);}
         }catch(Exception e){if(generation==epoch){Stop();status.Text=e.Message;}}finally{busy=false;}
     }

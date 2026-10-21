@@ -18,17 +18,23 @@ static class SelfTest
             using(var bmp=new System.Drawing.Bitmap(950,130)) {
                 using(var graphics=System.Drawing.Graphics.FromImage(bmp)) { graphics.Clear(System.Drawing.Color.White);using var font=new System.Drawing.Font("Arial",42);graphics.DrawString("EXAME ABDOME",font,System.Drawing.Brushes.Black,10,25); }
                 using var image=new MemoryStream();bmp.Save(image,System.Drawing.Imaging.ImageFormat.Png);
-                Check(Matcher.Normalize(Capture.Recognize(image.ToArray())).Contains("abdome"),"offline Portuguese OCR synthetic bitmap");
+                Check(Matcher.Normalize(ScreenCapture.Recognize(image.ToArray())).Contains("abdome"),"offline Portuguese OCR synthetic bitmap");
             }
             Store.Write("command.json",new Command("deck","profiles/mao"));var old=Store.Read<Command>("command.json")!;
-            var bridge=new Bridge("test",JsonNode.Parse("{\"Profiles\":[{\"Name\":\"profiles/mao\"}]}")!);
+            var sent=new List<string>();double clock=Store.Now;
+            var bridge=new Bridge("test",JsonNode.Parse("{\"Profiles\":[{\"Name\":\"profiles/mao\"}]}")!,o=>{sent.Add(System.Text.Json.JsonSerializer.Serialize(o));return Task.CompletedTask;},()=>clock);
             bridge.Handle(JsonNode.Parse("{\"event\":\"deviceDidConnect\",\"device\":\"deck\",\"deviceInfo\":{\"type\":0,\"name\":\"test\"}}")!);
             bridge.Poll().GetAwaiter().GetResult();Check(Store.Read<Status>("bridge-status.json")!.CommandState=="idle","startup does not replay");
             Store.Write("command.json",new Command("deck","profiles/other"));bridge.Poll().GetAwaiter().GetResult();Check(Store.Read<Status>("bridge-status.json")!.CommandState=="error","unknown profile");
             Store.Write("command.json",new Command("deck","profiles/mao"){CreatedAt=Store.Now-6});bridge.Poll().GetAwaiter().GetResult();Check(Store.Read<Status>("bridge-status.json")!.CommandState=="error","expired command");
             Store.Write("command.json",new Command("deck","","cancel"));bridge.Poll().GetAwaiter().GetResult();Check(Store.Read<Status>("bridge-status.json")!.CommandState=="cancelled","cancel");
+            Store.Write("command.json",new Command("deck","profiles/mao"){CreatedAt=clock});bridge.Poll().GetAwaiter().GetResult();Check(Store.Read<Status>("bridge-status.json")!.CommandState=="sent" && sent.Count==1 && sent[0].Contains("switchToProfile"),"switch protocol");
+            clock+=9;bridge.Poll().GetAwaiter().GetResult();Check(Store.Read<Status>("bridge-status.json")!.CommandState=="unconfirmed","confirmation timeout");clock=Store.Now;
             bridge.Handle(JsonNode.Parse("{\"event\":\"willAppear\",\"device\":\"deck\",\"action\":\"com.alebialowas.edendeck.control\",\"payload\":{\"settings\":{\"profile\":\"mao\"}}}")!);
             Store.Write("command.json",new Command("deck","profiles/mao"));bridge.Poll().GetAwaiter().GetResult();Check(Store.Read<Status>("bridge-status.json")!.CommandState=="confirmed","visible marker");
+            bridge.Handle(JsonNode.Parse("{\"event\":\"willDisappear\",\"device\":\"deck\",\"action\":\"com.alebialowas.edendeck.control\"}")!);
+            Store.Write("command.json",new Command("deck","profiles/mao"));bridge.Poll().GetAwaiter().GetResult();Check(Store.Read<Status>("bridge-status.json")!.CommandState=="sent","disappeared marker is not proof");
+            bridge.Handle(JsonNode.Parse("{\"event\":\"willAppear\",\"device\":\"deck\",\"action\":\"com.alebialowas.edendeck.control\",\"payload\":{\"settings\":{\"profile\":\"mao\"}}}")!);Check(Store.Read<Status>("bridge-status.json")!.CommandState=="confirmed","pending switch confirmation");
             bridge.Handle(JsonNode.Parse("{\"event\":\"deviceDidDisconnect\",\"device\":\"deck\"}")!);Check(Store.Read<Status>("bridge-status.json")!.Devices.Count==0,"disconnect");
             File.WriteAllText(Path.Combine(root,"command.json"),"{");Check(Store.Read<Command>("command.json")==null,"partial JSON");
             File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"self-test-result.txt"),$"PASS: {count} checks; synthetic offline OCR, matcher, bridge events, cancellation and atomic JSON. No hardware tested.");return 0;

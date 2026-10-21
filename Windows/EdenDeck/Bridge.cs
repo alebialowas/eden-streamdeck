@@ -8,12 +8,14 @@ sealed class Bridge
     readonly Status status = new(); readonly Dictionary<string,string> visible = [];
     readonly HashSet<string> allowed; readonly ClientWebSocket socket = new();
     readonly string context; string handled; Command? pending;
-    public Bridge(string context, JsonNode manifest) {
+    readonly SemaphoreSlim gate=new(1,1); readonly Func<object,Task>? testSender; readonly Func<double> now;
+    public Bridge(string context, JsonNode manifest, Func<object,Task>? testSender=null, Func<double>? clock=null) {
+        this.testSender=testSender;now=clock??(()=>Store.Now);
         this.context=context; allowed=manifest["Profiles"]!.AsArray().Select(p=>p!["Name"]!.GetValue<string>()).ToHashSet();
         handled=Store.Read<Command>("command.json")?.Id ?? "";
     }
     void Persist() { status.UpdatedAt=Store.Now; Store.Write("bridge-status.json",status); }
-    async Task Send(object value) { var bytes=Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(value)); await socket.SendAsync(new ArraySegment<byte>(bytes),WebSocketMessageType.Text,true,CancellationToken.None); }
+    async Task Send(object value) { if(testSender!=null){await testSender(value);return;} var bytes=Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(value)); await socket.SendAsync(new ArraySegment<byte>(bytes),WebSocketMessageType.Text,true,CancellationToken.None); }
     public static async Task<int> Run(string[] args) {
         string Arg(string key) { int i=Array.IndexOf(args,key); return i>=0 && i+1<args.Length ? args[i+1] : throw new ArgumentException(key); }
         try {
@@ -30,13 +32,14 @@ sealed class Bridge
             await receive; return 0;
         } catch { Store.Write("bridge-status.json",new Status { CommandState="error",Message="Bridge desconectada. Reinicie o Stream Deck." }); return 1; }
     }
-    public async Task Poll() {
+    public async Task Poll() { await gate.WaitAsync(); try { await PollCore(); } finally {gate.Release();} }
+    async Task PollCore() {
         var command=Store.Read<Command>("command.json");
         if(command?.Kind=="cancel" && command.Id!=handled) { handled=command.Id; pending=null; status.CommandID=command.Id; status.CommandState="cancelled"; }
-        if(pending!=null && Store.Now-pending.CreatedAt>8) { pending=null; status.CommandState="unconfirmed"; status.Message="O Stream Deck não confirmou o perfil. Confira a importação."; }
+        if(pending!=null && now()-pending.CreatedAt>8) { pending=null; status.CommandState="unconfirmed"; status.Message="O Stream Deck não confirmou o perfil. Confira a importação."; }
         if(pending==null && command!=null && command.Id!=handled) {
             handled=command.Id; status.CommandID=command.Id;
-            if(command.Kind!="switch" || Store.Now-command.CreatedAt is < -1 or >=5 || !allowed.Contains(command.Profile) || !status.Devices.Any(d=>d.Id==command.Device)) { status.CommandState="error"; status.Message="Comando expirado, perfil ou dispositivo inválido."; }
+            if(command.Kind!="switch" || now()-command.CreatedAt is < -1 or >=5 || !allowed.Contains(command.Profile) || !status.Devices.Any(d=>d.Id==command.Device)) { status.CommandState="error"; status.Message="Comando expirado, perfil ou dispositivo inválido."; }
             else if(visible.GetValueOrDefault(command.Device)==command.Profile) status.CommandState="confirmed";
             else { pending=command; status.CommandState="sent"; await Send(new { @event="switchToProfile",context,device=command.Device,payload=new { profile=command.Profile,page=0 } }); }
         } Persist();
@@ -46,7 +49,7 @@ sealed class Bridge
         while(socket.State==WebSocketState.Open) {
             using var stream=new MemoryStream(); WebSocketReceiveResult part;
             do { part=await socket.ReceiveAsync(new ArraySegment<byte>(buffer),CancellationToken.None); if(part.MessageType==WebSocketMessageType.Close) return; stream.Write(buffer,0,part.Count); if(stream.Length>1048576) throw new InvalidDataException(); } while(!part.EndOfMessage);
-            Handle(JsonNode.Parse(stream.ToArray())!);
+            await gate.WaitAsync();try {Handle(JsonNode.Parse(stream.ToArray())!);}finally{gate.Release();}
         }
     }
     public void Handle(JsonNode o) {
