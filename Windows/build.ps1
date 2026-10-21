@@ -6,6 +6,10 @@ New-Item -ItemType Directory -Force dist/windows | Out-Null
 Invoke-Checked { python -m unittest discover -s Windows/tests -v }
 Invoke-Checked { python Windows/prepare_payload.py .local/macos-release/EdenDeck-Instalador-1.1.0.zip .local/windows-payload }
 Invoke-Checked { dotnet publish Windows/EdenDeck/EdenDeck.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist/windows/app }
+# Tesseract loads native libraries dynamically; keep them outside the .NET bundle.
+$Nuget = ((& dotnet nuget locals global-packages --list) -replace '^global-packages:\s*','').Trim()
+New-Item -ItemType Directory -Force dist/windows/app/x64 | Out-Null
+Copy-Item "$Nuget/tesseract/5.2.0/x64/*.dll" dist/windows/app/x64
 # Bundle the official Portuguese LSTM model and verify its immutable-source hash.
 New-Item -ItemType Directory -Force dist/windows/app/tessdata | Out-Null
 Invoke-WebRequest 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/por.traineddata' -OutFile dist/windows/app/tessdata/por.traineddata

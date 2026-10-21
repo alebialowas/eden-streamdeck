@@ -37,6 +37,7 @@ static class SelfTest
             bridge.Handle(JsonNode.Parse("{\"event\":\"willAppear\",\"device\":\"deck\",\"action\":\"com.alebialowas.edendeck.control\",\"payload\":{\"settings\":{\"profile\":\"mao\"}}}")!);Check(Store.Read<Status>("bridge-status.json")!.CommandState=="confirmed","pending switch confirmation");
             bridge.Handle(JsonNode.Parse("{\"event\":\"deviceDidDisconnect\",\"device\":\"deck\"}")!);Check(Store.Read<Status>("bridge-status.json")!.Devices.Count==0,"disconnect");
             File.WriteAllText(Path.Combine(root,"command.json"),"{");Check(Store.Read<Command>("command.json")==null,"partial JSON");
+            using(var desktop=new Desktop())Check(desktop.Text.Contains("Eden Deck"),"desktop UI construction with bundled settings");
             string support=Path.Combine(root,"synthetic-streamdeck");Environment.SetEnvironmentVariable("EDEN_STREAMDECK_DIR",support);
             string profiles=Path.Combine(support,"ProfilesV3");Directory.CreateDirectory(profiles);
             string payload=Path.Combine(AppContext.BaseDirectory,"payload");

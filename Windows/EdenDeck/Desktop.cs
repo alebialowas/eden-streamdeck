@@ -15,6 +15,7 @@ static class ScreenCapture
         return await Task.Run(()=>Recognize(bytes));
     }
     public static string Recognize(byte[] bytes) {
+        TesseractEnviornment.CustomSearchPath=AppContext.BaseDirectory;
         using var engine=new TesseractEngine(Path.Combine(AppContext.BaseDirectory,"tessdata"),"por",EngineMode.LstmOnly);
         using var pix=Pix.LoadFromMemory(bytes);
         using var page=engine.Process(pix,PageSegMode.Auto);
