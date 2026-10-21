@@ -29,7 +29,7 @@ sealed class Bridge
             bridge.status.Connected=true; bridge.Persist();
             var receive=bridge.Receive();
             while(!receive.IsCompleted) { await bridge.Poll(); await Task.Delay(300); }
-            await receive; return 0;
+            await receive; bridge.status.Connected=false;bridge.status.Message="Conexão Stream Deck encerrada.";bridge.Persist();return 0;
         } catch { Store.Write("bridge-status.json",new Status { CommandState="error",Message="Bridge desconectada. Reinicie o Stream Deck." }); return 1; }
     }
     public async Task Poll() { await gate.WaitAsync(); try { await PollCore(); } finally {gate.Release();} }

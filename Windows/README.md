@@ -20,10 +20,10 @@ Portabilidade em desenvolvimento, com distribuição exclusivamente no repositó
 | 673 ações de texto, com opção Enter e digitação/colar | Configurações preservadas | Comparação dos objetos e imagens; inserção real depende do Stream Deck e aplicativo Windows |
 | 39 pastas + 39 retornos, 7 próximas + 7 anteriores, 6 indicadores | Ações nativas preservadas | UUIDs e referências conservados; requer teste de navegação no hardware |
 | 61 ações de atalho | Preservadas sem atribuição | Todas têm códigos `-1` na origem; relatório enumera perfil/página/tecla. Não foram inventadas combinações |
-| Reconhecimento português, ambiguidades, termos específicos e confirmação consecutiva | Implementado | Port do matcher; testes sintéticos do executável |
-| Captura e OCR local | Implementado com captura Win32 e Tesseract 5.2 com modelo português offline | Nenhuma captura/texto OCR persistido; exige modelo português incluído e validação em tela Windows real |
+| Reconhecimento português, ambiguidades, termos específicos e confirmação consecutiva | Implementado | Port do matcher; teste por texto livre na interface e testes sintéticos do executável |
+| Captura e OCR local | Implementado com captura Win32 e Tesseract 5.2 com modelo português offline | Prévia em memória, nenhuma captura/texto OCR persistido; modelo português incluído; validação em tela Windows real pendente |
 | Seleção de monitor/região | Implementada, coordenadas físicas PerMonitorV2 | Mudança no layout invalida região; região deve caber num monitor |
-| Regras/aliases, tempos e dispositivo | Editáveis e salvos no usuário Windows | `%LOCALAPPDATA%\EdenDeck\settings.json`; preservado em atualizações |
+| Regras/aliases, habilitar perfil, tempos e dispositivo | Editáveis e salvos no usuário Windows | `%LOCALAPPDATA%\EdenDeck\settings.json`; preservado em atualizações |
 | Bridge Stream Deck | Cliente WebSocket em loopback, registro SDK, comando com prazo, confirmação willAppear | Testes sintéticos de eventos; conexão real e confirmação física ainda pendentes |
 | Instalação/desinstalação do app | Inno Setup por usuário | CI prevê instalação silenciosa, execução do autoteste instalado e desinstalação |
 | Perfis e integração | Instalação separada com backup e rollback dos diretórios adicionados | Importação nativa Windows não validada; não sobrescreve perfis preexistentes |

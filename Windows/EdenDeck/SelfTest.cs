@@ -50,7 +50,7 @@ static class SelfTest
             File.WriteAllText(Path.Combine(target,"keep-edit.txt"),"synthetic edit");
             string unrelated=Path.Combine(profiles,"unrelated.sdProfile");Directory.CreateDirectory(unrelated);File.WriteAllText(Path.Combine(unrelated,"manifest.json"),"{}");
             // A conflicting unassociated destination must roll back all earlier additions.
-            var conflict=index.First(e=>e.Key!="profiles/cavum");string collision=Path.Combine(profiles,conflict.Value!.GetValue<string>());Directory.CreateDirectory(collision);File.WriteAllText(Path.Combine(collision,"manifest.json"),"{}");
+            var conflict=index.Last(e=>e.Key!="profiles/cavum");string collision=Path.Combine(profiles,conflict.Value!.GetValue<string>());Directory.CreateDirectory(collision);File.WriteAllText(Path.Combine(collision,"manifest.json"),"{}");
             bool rejected=false;try{Integration.Complete(false);}catch(IOException){rejected=true;}
             Check(rejected && Directory.GetDirectories(profiles).Length==3,"profile collision rollback");Directory.Delete(collision,true);
             Integration.Complete(false);Check(Directory.GetDirectories(profiles,"*.sdProfile").Length==32,"31 Eden profiles plus unrelated profile");

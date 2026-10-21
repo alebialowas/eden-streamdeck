@@ -19,13 +19,13 @@ $CRT = Get-ChildItem 'C:/Program Files/Microsoft Visual Studio/2022/*/VC/Redist/
 if (!$CRT) { throw 'Visual Studio VC143 redistributable runtime is required' }
 Copy-Item "$($CRT.FullName)/*.dll" dist/windows/app
 # Preserve third-party notices alongside redistributable binaries.
-Invoke-WebRequest 'https://raw.githubusercontent.com/charlesw/tesseract/master/LICENSE.txt' -OutFile dist/windows/app/Tesseract-LICENSE.txt
-Invoke-WebRequest 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/LICENSE' -OutFile dist/windows/app/Tessdata-LICENSE.txt
+Copy-Item Windows/licenses dist/windows/app/licenses -Recurse
 Copy-Item Windows/THIRD-PARTY.md dist/windows/app
 Copy-Item .local/windows-payload dist/windows/app/payload -Recurse
 Copy-Item dist/windows/app/EdenDeck.exe dist/windows/app/payload/com.alebialowas.edendeck.sdPlugin/EdenBridge.exe
 Copy-Item Windows/README.md dist/windows/app/LEIA-ME.md
-$process = Start-Process -FilePath dist/windows/app/EdenDeck.exe -ArgumentList '--self-test' -Wait -PassThru
+$process = Start-Process -FilePath dist/windows/app/EdenDeck.exe -ArgumentList '--self-test' -PassThru
+if (!$process.WaitForExit(120000)) { $process.Kill(); throw 'Windows self-test timed out' }
 if (Test-Path dist/windows/app/self-test-result.txt) { Get-Content dist/windows/app/self-test-result.txt }
 if ($process.ExitCode -ne 0) { throw 'Windows self-test failed' }
 $Compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
@@ -36,7 +36,8 @@ $Installed = Join-Path $env:LOCALAPPDATA 'Programs/EdenDeck'
 if (Test-Path $Installed) { throw 'Refuse to run installation smoke test over an existing install' }
 $process = Start-Process $Setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
 if ($process.ExitCode -ne 0 -or !(Test-Path "$Installed/EdenDeck.exe")) { throw 'Installer smoke test failed' }
-$process = Start-Process "$Installed/EdenDeck.exe" -ArgumentList '--self-test' -Wait -PassThru
+$process = Start-Process "$Installed/EdenDeck.exe" -ArgumentList '--self-test' -PassThru
+if (!$process.WaitForExit(120000)) { $process.Kill(); throw 'Installed self-test timed out' }
 if ($process.ExitCode -ne 0) { throw 'Installed application self-test failed' }
 $process = Start-Process "$Installed/unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
 if ($process.ExitCode -ne 0 -or (Test-Path "$Installed/EdenDeck.exe")) { throw 'Uninstall smoke test failed' }

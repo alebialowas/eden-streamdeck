@@ -4,7 +4,7 @@ namespace EdenDeck;
 static class ScreenCapture
 {
     public static string Layout => string.Join(";",Screen.AllScreens.Select(s=>$"{s.DeviceName}:{s.Bounds}:{s.Primary}"));
-    public static async Task<string> Read(Region r)
+    public static async Task<(string Text, byte[] Image)> Read(Region r)
     {
         if(r.Layout!=Layout || r.Width<4 || r.Height<4 || !Screen.AllScreens.Any(s=>s.Bounds.Contains(new Rectangle(r.X,r.Y,r.Width,r.Height)))) throw new InvalidOperationException("A tela mudou. Selecione novamente a região dentro de um monitor.");
         if(r.Width>4096 || r.Height>4096) throw new InvalidOperationException("Selecione uma região menor.");
@@ -12,7 +12,7 @@ static class ScreenCapture
         using(var g=Graphics.FromImage(bmp)) g.CopyFromScreen(r.X,r.Y,0,0,bmp.Size);
         using var memory=new MemoryStream(); bmp.Save(memory,System.Drawing.Imaging.ImageFormat.Png);
         byte[] bytes=memory.ToArray();
-        return await Task.Run(()=>Recognize(bytes));
+        return (await Task.Run(()=>Recognize(bytes)),bytes);
     }
     public static string Recognize(byte[] bytes) {
         TesseractEnviornment.CustomSearchPath=AppContext.BaseDirectory;
@@ -43,6 +43,9 @@ sealed class Desktop:Form
     readonly ComboBox devices=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=790};
     readonly ComboBox rules=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=790};
     readonly ComboBox monitors=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=790};
+    readonly PictureBox preview=new(){Width=790,Height=110,SizeMode=PictureBoxSizeMode.Zoom};
+    readonly CheckBox enabledRule=new(){Text="Habilitar reconhecimento deste perfil",AutoSize=true};
+    readonly TextBox matchInput=new(){Width=790};
     readonly TextBox aliases=new(){Multiline=true,Width=790,Height=65};
     readonly NumericUpDown interval=new(){Minimum=.5m,Maximum=30,Increment=.5m,DecimalPlaces=1};
     readonly NumericUpDown confirmations=new(){Minimum=1,Maximum=5};
@@ -72,13 +75,15 @@ sealed class Desktop:Form
         interval.Value=(decimal)settings.Interval;confirmations.Value=settings.Confirmations;threshold.Value=(decimal)settings.Threshold;
         foreach(var n in new[]{interval,confirmations,threshold}) n.ValueChanged+=(_,_)=>{Stop();settings.Interval=(double)interval.Value;settings.Confirmations=(int)confirmations.Value;settings.Threshold=(double)threshold.Value;Save();};
         Button("Iniciar",()=>{if(settings.Region==null)throw new InvalidOperationException("Selecione a região.");if(!Ready())throw new InvalidOperationException("Abra Stream Deck e selecione o dispositivo conectado.");Stop();running=true;_ = Loop(epoch);});
-        Button("Parar",Stop);panel.Controls.Add(status);panel.Controls.Add(text);
+        Button("Parar",Stop);panel.Controls.Add(status);panel.Controls.Add(text);panel.Controls.Add(preview);
         Label("Perfil e termos reconhecidos (um por linha)");
-        rules.DisplayMember="Name";foreach(var r in settings.Rules)rules.Items.Add(r);panel.Controls.Add(rules);panel.Controls.Add(aliases);
-        rules.SelectedIndexChanged+=(_,_)=>{if(rules.SelectedItem is Rule r) aliases.Text=string.Join(Environment.NewLine,r.Aliases);};rules.SelectedIndex=0;
-        Button("Salvar termos",()=>{if(rules.SelectedItem is not Rule r)return;var values=aliases.Lines.Select(s=>s.Trim()).Where(s=>s.Length>0).Distinct().ToArray();if(values.Length==0)throw new InvalidOperationException("Inclua ao menos um termo.");Stop();int i=settings.Rules.FindIndex(x=>x.Id==r.Id);settings.Rules[i]=r with{Aliases=values};rules.Items[rules.SelectedIndex]=settings.Rules[i];Save();});
+        rules.DisplayMember="Name";foreach(var r in settings.Rules)rules.Items.Add(r);panel.Controls.Add(rules);panel.Controls.Add(enabledRule);panel.Controls.Add(aliases);
+        rules.SelectedIndexChanged+=(_,_)=>{if(rules.SelectedItem is Rule r){aliases.Text=string.Join(Environment.NewLine,r.Aliases);enabledRule.Checked=r.Enabled;}};rules.SelectedIndex=0;
+        Button("Salvar termos",()=>{if(rules.SelectedItem is not Rule r)return;var values=aliases.Lines.Select(s=>s.Trim()).Where(s=>s.Length>0).Distinct().ToArray();if(values.Length==0)throw new InvalidOperationException("Inclua ao menos um termo.");Stop();int i=settings.Rules.FindIndex(x=>x.Id==r.Id);settings.Rules[i]=r with{Aliases=values,Enabled=enabledRule.Checked};rules.Items[rules.SelectedIndex]=settings.Rules[i];Save();});
         Button("Ativar perfil selecionado",()=>{if(rules.SelectedItem is Rule r)Switch(r);});
-        FormClosing+=(_,_)=>{Stop();timer.Stop();};timer.Tick+=(_,_)=>Safe(RefreshBridge);timer.Start();status.Text="Leitura parada. Nenhuma captura ou texto OCR é salvo.";
+        Label("Testar termos sem capturar a tela");panel.Controls.Add(matchInput);
+        Button("Testar correspondência",()=>{status.Text=Matcher.Match(matchInput.Text,settings.Rules,settings.Threshold)?.Name??"Sem correspondência segura ou leitura ambígua.";});
+        FormClosing+=(_,_)=>{Stop();timer.Stop();preview.Image?.Dispose();};timer.Tick+=(_,_)=>Safe(RefreshBridge);timer.Start();status.Text="Leitura parada. Nenhuma captura ou texto OCR é salvo.";
     }
     void Safe(Action a){try{a();}catch(Exception e){Stop();status.Text=e.Message;}}
     void Save()=>Store.Write("settings.json",settings);
@@ -97,7 +102,7 @@ sealed class Desktop:Form
     async Task Loop(int generation){while(running && generation==epoch){await Read(true);await Task.Delay(TimeSpan.FromSeconds(settings.Interval));}}
     async Task Read(bool automatic){
         if(busy || settings.Region==null)return;busy=true;int generation=epoch;
-        try{string value=await ScreenCapture.Read(settings.Region);if(generation!=epoch)return;text.Text=value;var rule=Matcher.Match(value,settings.Rules,settings.Threshold);status.Text=rule?.Name??"Sem correspondência segura ou leitura ambígua.";
+        try{var reading=await ScreenCapture.Read(settings.Region);if(generation!=epoch)return;text.Text=reading.Text;using(var memory=new MemoryStream(reading.Image)){using var image=Image.FromStream(memory);var old=preview.Image;preview.Image=new Bitmap(image);old?.Dispose();}var rule=Matcher.Match(reading.Text,settings.Rules,settings.Threshold);status.Text=rule?.Name??"Sem correspondência segura ou leitura ambígua.";
             if(automatic && running){if(candidate==rule?.Profile && rule!=null)count++;else{candidate=rule?.Profile;count=rule==null?0:1;}if(rule!=null && count>=settings.Confirmations && pending==null && last!=rule.Profile)Switch(rule);}
         }catch(Exception e){if(generation==epoch){Stop();status.Text=e.Message;}}finally{busy=false;}
     }
