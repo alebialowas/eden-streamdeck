@@ -24,6 +24,9 @@ Copy-Item Windows/THIRD-PARTY.md dist/windows/app
 Copy-Item .local/windows-payload dist/windows/app/payload -Recurse
 Copy-Item dist/windows/app/EdenDeck.exe dist/windows/app/payload/com.alebialowas.edendeck.sdPlugin/EdenBridge.exe
 Copy-Item Windows/README.md dist/windows/app/LEIA-ME.md
+$env:EDEN_WINDOWS_BRIDGE_BINARY = (Resolve-Path dist/windows/app/payload/com.alebialowas.edendeck.sdPlugin/EdenBridge.exe).Path
+Invoke-Checked { python -m unittest discover -s Windows/tests -p test_bridge_windows.py -v }
+Remove-Item Env:EDEN_WINDOWS_BRIDGE_BINARY
 $process = Start-Process -FilePath dist/windows/app/EdenDeck.exe -ArgumentList '--self-test' -PassThru
 if (!$process.WaitForExit(120000)) { $process.Kill(); throw 'Windows self-test timed out' }
 if (Test-Path dist/windows/app/self-test-result.txt) { Get-Content dist/windows/app/self-test-result.txt }
@@ -46,7 +49,7 @@ $manifest = @{
  version = '1.2.0-preview'; sourceCommit = (git rev-parse HEAD); runtime = 'win-x64 self-contained .NET 8';
  installerSHA256 = (Get-FileHash $Setup -Algorithm SHA256).Hash.ToLowerInvariant();
  profiles = $report.profiles; pages = $report.pages; actions = $report.actions; images = $report.images;
- unassignedHotkeys = $report.unassignedHotkeys.Count; automatedWindowsTests = 'synthetic OCR, matcher, bridge events, install, installed self-test, uninstall';
+ unassignedHotkeys = $report.unassignedHotkeys.Count; automatedWindowsTests = 'synthetic OCR, matcher, bridge events, Windows bridge executable vs loopback WebSocket, profile rollback, install, installed self-test, uninstall';
  hardwareValidated = $false; nativeStreamDeckImportValidated = $false; ocrOnPhysicalWindowsValidated = $false
 }
 $manifest | ConvertTo-Json -Depth 5 | Set-Content dist/windows/EdenDeck-Windows-manifest.json -Encoding utf8

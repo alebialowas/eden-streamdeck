@@ -24,7 +24,7 @@ Portabilidade em desenvolvimento, com distribuição exclusivamente no repositó
 | Captura e OCR local | Implementado com captura Win32 e Tesseract 5.2 com modelo português offline | Prévia em memória, nenhuma captura/texto OCR persistido; modelo português incluído; validação em tela Windows real pendente |
 | Seleção de monitor/região | Implementada, coordenadas físicas PerMonitorV2 | Mudança no layout invalida região; região deve caber num monitor |
 | Regras/aliases, habilitar perfil, tempos e dispositivo | Editáveis e salvos no usuário Windows | `%LOCALAPPDATA%\EdenDeck\settings.json`; preservado em atualizações |
-| Bridge Stream Deck | Cliente WebSocket em loopback, registro SDK, comando com prazo, confirmação willAppear | Testes sintéticos de eventos; conexão real e confirmação física ainda pendentes |
+| Bridge Stream Deck | Cliente WebSocket em loopback, registro SDK, comando com prazo, confirmação willAppear | Executável Windows testado contra par WebSocket em loopback; conexão real Elgato e confirmação física ainda pendentes |
 | Instalação/desinstalação do app | Inno Setup por usuário | CI prevê instalação silenciosa, execução do autoteste instalado e desinstalação |
 | Perfis e integração | Instalação separada com backup e rollback dos diretórios adicionados | Importação nativa Windows não validada; não sobrescreve perfis preexistentes |
 
