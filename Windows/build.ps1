@@ -22,8 +22,8 @@ Copy-Item .local/windows-payload dist/windows/app/payload -Recurse
 Copy-Item dist/windows/app/EdenDeck.exe dist/windows/app/payload/com.alebialowas.edendeck.sdPlugin/EdenBridge.exe
 Copy-Item Windows/README.md dist/windows/app/LEIA-ME.md
 $process = Start-Process -FilePath dist/windows/app/EdenDeck.exe -ArgumentList '--self-test' -Wait -PassThru
+if (Test-Path dist/windows/app/self-test-result.txt) { Get-Content dist/windows/app/self-test-result.txt }
 if ($process.ExitCode -ne 0) { throw 'Windows self-test failed' }
-Get-Content dist/windows/app/self-test-result.txt
 $Compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (!(Test-Path $Compiler)) { throw 'Inno Setup 6 is required' }
 Invoke-Checked { & $Compiler Windows/installer/EdenDeck.iss }
