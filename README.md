@@ -115,3 +115,79 @@ O teste automatizado não substitui a validação da área real selecionada e do
 - [Elgato: manifesto de plugins e perfis editáveis](https://docs.elgato.com/streamdeck/sdk/references/manifest/)
 - [Apple: SCScreenshotManager](https://developer.apple.com/documentation/screencapturekit/scscreenshotmanager)
 - [Apple: VNRecognizeTextRequest](https://developer.apple.com/documentation/vision/vnrecognizetextrequest)
+
+## Reproduzir a instalação atual com segurança
+
+Instalador completo 1.1.0: [release de migração](https://github.com/alebialowas/eden-streamdeck/releases/tag/v1.1.0-migration), acessível a quem já tem permissão no repositório privado.
+
+O build não consulta mais automaticamente o perfil Eden nem as configurações do usuário.
+Para capturar explicitamente os perfis Eden **atualmente instalados e associados ao plugin**:
+
+```bash
+python3 scripts/snapshot_current.py --include-original --output .local/prepared
+python3 scripts/package_installer.py --settings .local/prepared/settings.json \
+  --original-profile .local/prepared/original-profile \
+  --initial-profile .local/prepared/initial-profile.json
+```
+
+Use um destino novo para cada captura; mova a captura anterior para outro diretório privado
+antes de usar novamente `.local/prepared`. Feche o Stream Deck pelo menu Sair para uma
+captura estável. A captura nunca encerra aplicativos ou altera a instalação de origem.
+O pacote padrão é `dist/EdenDeck-Instalador-1.1.0.zip`. A opção `--format dmg` requer os serviços
+de imagens de disco do macOS. `--skip-build` aceita apenas um build que contenha ambas
+as arquiteturas e cuja assinatura local esteja válida.
+
+A captura conserva páginas, pastas, posições, configurações das ações permitidas e imagens
+PNG/JPEG/GIF/WebP dos 30 perfis Eden operacionais e, com `--include-original`, também
+o perfil Eden original completo, com seu menu e navegação. Não refaz os perfis a partir do Eden original: assim,
+as edições feitas nos perfis instalados são preservadas. Descarta associações ao dispositivo,
+região de captura e metadados de instalação. Regras, aliases e tempos são portáveis;
+a associação ao dispositivo é obtida por uma primeira importação nativa no Mac de destino.
+O relatório privado `.local/prepared/snapshot-report.json` registra contagens e hashes.
+
+A captura recusa ações externas, links simbólicos, referências quebradas, campos de
+credenciais, URLs, emails e caminhos pessoais detectáveis. Essa triagem não certifica que
+textos de laudo ou imagens estejam livres de dados pessoais: revise-os localmente antes de
+compartilhar. `.local/`, `dist/` e os perfis são ignorados pelo Git. Não publique esses
+arquivos em commits, releases ou anexos sem consentimento explícito para o conteúdo e o
+destino. A assinatura local e os hashes conferem integridade, não autenticidade de origem.
+
+O instalador confere todos os hashes antes de alterar arquivos ou encerrar aplicativos.
+Ele preserva configurações existentes e perfis previamente instalados/editados; portanto,
+um Mac que já tenha Eden pode manter diferenças intencionais. Perfis ausentes são
+adicionados com backup e rollback. Repetir a conclusão dos perfis não cria duplicatas.
+Aplicativo/plugin recebem backup em cada atualização; configurações existentes não são
+substituídas. Não se copiam preferências globais do Stream Deck, contas, plugins de terceiros,
+licenças, autorizações macOS ou perfis não associados ao Eden. O Eden original é instalado separadamente dos 30 perfis operacionais: não recebe regra
+de OCR nem associação ao plugin. Ele fica disponível no seletor de perfis. Perfis Eden
+preexistentes no mesmo dispositivo são preservados; duplicidade ou colisão exige revisão.
+A captura registra o perfil operacional inicial (Cavum nesta referência), sem dispositivo
+de origem; selecione-o manualmente após a importação. Preferências globais e a seleção
+ativa do destino não são alteradas. A hotkey adicional do original conserva os quatro
+slots com códigos -1; ela pode estar sem tecla atribuída. Revise-a no Stream Deck se
+necessária, sem presumir que funcione nem inventar uma combinação de teclas.
+
+Plataforma verificada nos arquivos: macOS 15.2+, Stream Deck 6.6+, arm64/x86_64,
+modelo `20GBA9901` de 15 teclas. Outro modelo exige adaptação e teste de layout; o instalador
+recusa a associação a um modelo diferente. No destino, instale/abra o Stream Deck,
+importe o primeiro perfil conforme a janela do instalador, conclua os demais, selecione
+novamente o dispositivo e a região da tela, autorize gravação de tela e teste OCR/troca de
+perfil e inserção de texto no aplicativo de laudos usado. Hotkeys dependem do aplicativo,
+foco e teclado de destino. Abertura de um pacote sem notarização pode exigir “Abrir Mesmo
+Assim” pelos controles normais do macOS. Não desative proteções do sistema.
+
+Para validar um pacote real sem alterar a instalação ativa:
+
+```bash
+swiftc -swift-version 5 -module-cache-path .build/cache \
+  Sources/EdenInstaller/Installation.swift tests/InstallerPayloadTests.swift \
+  -o .build/payload-tests
+.build/payload-tests 'dist/Instalar Eden Deck.app/Contents/Resources/Payload'
+```
+
+Esse teste simula a associação obtida pela importação nativa, em um home temporário;
+não substitui a validação em outro Mac físico nem o consentimento de importação no Stream Deck.
+
+A release 1.1.0 inclui um instalador único versionado, manifesto com commit de origem e
+SHA-256, além do arquivo de checksums. O ZIP não contém atributos estendidos ou sidecars
+__MACOSX. A assinatura é local (ad hoc), sem notarização Apple.

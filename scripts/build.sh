@@ -3,7 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .build/cache dist
 if [ ! -f .local/prepared/rules.json ]; then
-  python3 scripts/prepare_profiles.py
+  echo "Prepare explicitamente os perfis com snapshot_current.py ou prepare_profiles.py." >&2
+  exit 1
 fi
 APP='dist/Eden Deck.app'
 PLUGIN='dist/com.alebialowas.edendeck.sdPlugin'
@@ -28,7 +29,7 @@ ditto .local/prepared/com.alebialowas.edendeck.sdPlugin/profiles "$PLUGIN/profil
 python3 scripts/bundle_metadata.py
 swiftc -swift-version 5 -module-cache-path .build/cache scripts/make_icons.swift -o .build/make-icons
 .build/make-icons
-iconutil -c icns .build/EdenDeck.iconset -o "$APP/Contents/Resources/EdenDeck.icns"
+python3 scripts/make_icns.py .build/EdenDeck.iconset "$APP/Contents/Resources/EdenDeck.icns"
 codesign --force --sign - --identifier com.alebialowas.edendeck.bridge "$PLUGIN/EdenBridge"
 codesign --force --sign - --identifier com.alebialowas.edendeck.app "$APP"
 codesign --verify --deep --strict "$APP"
