@@ -61,7 +61,13 @@ struct DeckDevice: Codable, Identifiable, Equatable {
     var type: Int
     var columns: Int? = nil
     var rows: Int? = nil
-    var supportsProfileLayout: Bool { (columns ?? 5) >= 5 && (rows ?? 3) >= 3 }
+    var supportsProfileLayout: Bool {
+        if type == 3 {
+            guard let columns, let rows else { return false }
+            return columns >= 5 && rows >= 3
+        }
+        return (columns ?? 5) >= 5 && (rows ?? 3) >= 3
+    }
     var supported: Bool { type == 0 || type == 3 }
     var displayName: String { type == 3 ? "\(name) · Mobile" : name }
 

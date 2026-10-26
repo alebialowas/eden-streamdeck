@@ -27,7 +27,7 @@ class BridgeTests(unittest.TestCase):
         self.server = socket.socket()
         self.server.bind(('127.0.0.1', 0)); self.server.listen(1); self.server.settimeout(5)
         self.addCleanup(self.server.close)
-        info = {'application': {'version': '7.0.0'}, 'devices': [{'id': 'test-device', 'name': 'Test Deck', 'type': 0}, {'id': 'mobile-device', 'name': 'Phone', 'type': 3}, {'id': 'unsupported', 'type': 2}]}
+        info = {'application': {'version': '7.0.0'}, 'devices': [{'id': 'test-device', 'name': 'Test Deck', 'type': 0}, {'id': 'mobile-device', 'name': 'Phone', 'type': 3, 'size': {'columns': 5, 'rows': 3}}, {'id': 'unsupported', 'type': 2}]}
         self.process = subprocess.Popen([str(self.path / 'EdenBridge'), '-port', str(self.server.getsockname()[1]),
                                          '-pluginUUID', 'test-context', '-registerEvent', 'registerPlugin', '-info', json.dumps(info)],
                                         env={**os.environ, 'EDEN_DECK_DATA_DIR': str(self.path / 'data')}, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -145,6 +145,21 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(sum(d['id'] == 'mobile-device' for d in status['devices']), 1)
         self.command(device='mobile-device', profile='profiles/pe')
         self.assertEqual(self.receive()['payload']['profile'], 'profiles/mobile-pe')
+
+    def test_missing_mobile_layout_rejected(self):
+        self.send({'event': 'deviceDidChange', 'device': 'mobile-device', 'deviceInfo': {'name': 'Unknown layout', 'type': 3}})
+        self.wait_status(lambda s: any(d['id'] == 'mobile-device' and 'columns' not in d for d in s['devices']))
+        command = self.command(device='mobile-device')
+        self.wait_status(lambda s: s['commandID'] == command['id'] and s['commandState'] == 'error')
+        self.assertFalse(select.select([self.conn], [], [], 0.05)[0])
+
+    def test_layout_change_cancels_pending_mobile_switch(self):
+        self.command(device='mobile-device')
+        self.receive()
+        self.send({'event': 'deviceDidChange', 'device': 'mobile-device', 'deviceInfo': {'name': 'Phone', 'type': 3, 'size': {'columns': 3, 'rows': 2}}})
+        self.wait_status(lambda s: s['commandState'] == 'error')
+        self.send({'event': 'willAppear', 'device': 'mobile-device', 'action': 'com.alebialowas.edendeck.control', 'payload': {'settings': {'profile': 'mobile-mao'}}})
+        self.wait_status(lambda s: s['commandState'] == 'error' and 'mobile-device' not in s['activeProfiles'])
 
     def test_small_mobile_layout_rejected(self):
         self.send({'event': 'deviceDidChange', 'device': 'mobile-device', 'deviceInfo': {'name': 'Small phone', 'type': 3, 'size': {'columns': 3, 'rows': 2}}})

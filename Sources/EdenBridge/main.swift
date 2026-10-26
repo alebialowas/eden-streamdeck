@@ -160,6 +160,11 @@ import AppKit
                 if !updated.supported || !updated.supportsProfileLayout {
                     status.activeProfiles.removeValue(forKey: device)
                     visibleMarkers.removeValue(forKey: device)
+                    if pending?.device == device {
+                        pending = nil
+                        status.commandState = "error"
+                        status.message = "Layout alterado: use pelo menos 5 colunas × 3 linhas e inicie novamente."
+                    }
                 }
             }
         case "deviceDidDisconnect":
@@ -181,7 +186,7 @@ import AppKit
                let key = settings["profile"] as? String {
                 let wireProfile = "profiles/" + key
                 guard let selected = status.devices.first(where: { $0.id == device }),
-                      allowed[wireProfile] == selected.type else { return }
+                      allowed[wireProfile] == selected.type, selected.supportsProfileLayout else { return }
                 let profile = selected.logicalProfileName(for: wireProfile)
                 status.activeProfiles[device] = profile
                 visibleMarkers[device] = profile
