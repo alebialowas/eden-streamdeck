@@ -2,7 +2,7 @@
 """Complete local V3 profile installation using metadata from one native plugin import.
 
 Only missing plugin profiles are added. Existing profiles are never replaced.
-Requires one profile imported by Stream Deck itself to establish the device and
+Requires one profile per device family imported by Stream Deck itself to establish the device and
 the native InstalledByPluginUUID / PreconfiguredName / ReadOnly association.
 """
 import argparse
@@ -34,17 +34,30 @@ def prepare_missing(plugin, destination):
             if key in installed:
                 raise ValueError(f'Associação duplicada para {key}; revise no Stream Deck.')
             installed[key] = (path.parent, data)
-    if not installed:
-        raise ValueError('Importe primeiro um perfil pelo botão Ativar perfil agora do Eden Deck e aceite a importação no Stream Deck.')
-    devices = {json.dumps(data['Device'], sort_keys=True) for _, data in installed.values()}
-    if len(devices) != 1:
-        raise ValueError('Há perfis em mais de um dispositivo; instalação automática não aplicada.')
-    device = json.loads(next(iter(devices)))
+    devices_by_type = {}
+    for profile in manifest['Profiles']:
+        kind = profile.get('DeviceType', 0)
+        if kind not in (0, 3):
+            raise ValueError('Tipo de dispositivo não suportado.')
+        native = installed.get(profile['Name'])
+        if native is None:
+            continue
+        device = native[1].get('Device', {})
+        if not all(isinstance(device.get(key), str) and device[key] for key in ('Model', 'UUID')):
+            raise ValueError('Importação nativa sem dispositivo válido.')
+        if kind in devices_by_type and devices_by_type[kind] != device:
+            raise ValueError('Há perfis do mesmo tipo em mais de um dispositivo; revise no Stream Deck.')
+        devices_by_type[kind] = device
+    if not devices_by_type:
+        raise ValueError('Importe primeiro um perfil pelo botão Ativar perfil agora do Eden Deck e aceite a importação no Stream Deck. Repita separadamente no Mobile e no dispositivo físico.')
     prepared = []
     for profile in manifest['Profiles']:
         name = profile['Name']
         if name in installed:
             continue
+        device = devices_by_type.get(profile.get('DeviceType', 0))
+        if device is None:
+            continue  # No native association for this family; do not infer one.
         relative = PurePosixPath(name + '.streamDeckProfile')
         if relative.is_absolute() or '..' in relative.parts:
             raise ValueError('Caminho de arquivo inválido no manifesto.')
@@ -68,7 +81,13 @@ def prepare_missing(plugin, destination):
                 raise ValueError(f'O destino já existe sem a associação esperada: {root}')
             metadata_path = root + '/manifest.json'
             data = json.loads(files[metadata_path])
-            if data['Device']['Model'] != device['Model']:
+            # Official Elgato model map lists both Mobile generations.
+            mobile_models = {'VSD/WiFi', 'VSD2/WiFi'}
+            model_matches = data['Device']['Model'] == device['Model']
+            mobile_alias = (profile.get('DeviceType', 0) == 3
+                            and data['Device']['Model'] in mobile_models
+                            and device['Model'] in mobile_models)
+            if not (model_matches or mobile_alias):
                 raise ValueError('O modelo do dispositivo não corresponde ao perfil.')
             pages = {PurePosixPath(p).parent.name.lower(): json.loads(content) for p, content in files.items()
                      if p.endswith('/manifest.json') and len(PurePosixPath(p).parts) == 4}
@@ -93,7 +112,7 @@ def main():
     plugin = SUPPORT / 'Plugins' / PLUGIN_NAME
     prepared = prepare_missing(plugin, PROFILES)
     if not prepared:
-        print('Todos os perfis do plugin já estão instalados.'); return
+        print('Os perfis dos dispositivos já importados estão instalados. Para outro dispositivo, faça primeiro a importação nativa nele.'); return
     process = '/Elgato Stream Deck.app/Contents/MacOS/Stream Deck'
     if running(process):
         if not args.restart_stream_deck:
@@ -139,3 +158,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+

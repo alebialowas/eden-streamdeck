@@ -37,10 +37,18 @@ class SnapshotTests(unittest.TestCase):
             write(home / 'Library/Application Support/EdenDeck/settings.json', {'version': 1, 'interval': .5,
                   'confirmations': 2, 'threshold': .86, 'region': {'displayID': 123}, 'deviceID': 'private-device',
                   'rules': [{'profile': 'profiles/a'}]})
+            # A newer plugin may also provide independent Mobile variants.
+            write(plugin / 'manifest.json', {'UUID': snapshot.PLUGIN, 'Profiles': [
+                  {'Name': 'profiles/a', 'DeviceType': 0},
+                  {'Name': 'profiles/mobile-a', 'DeviceType': 3}]})
+            write(support / 'ProfilesV3/MOBILE.sdProfile/manifest.json', {
+                  'Name': 'Eden · Mobile', 'InstalledByPluginUUID': snapshot.PLUGIN,
+                  'PreconfiguredName': 'profiles/mobile-a', 'Device': {'Model': 'VSD/WiFi'}})
             before = (profile / 'manifest.json').read_bytes()
             output = Path(tmp) / 'out'
             report = snapshot.snapshot(home, output)
             self.assertEqual(report['profiles'][0]['textActions'], 1)
+            self.assertEqual(json.loads((output / (snapshot.PLUGIN + '.sdPlugin') / 'manifest.json').read_text())['Profiles'], [{'Name': 'profiles/a', 'DeviceType': 0}])
             with zipfile.ZipFile(output / (snapshot.PLUGIN + '.sdPlugin') / 'profiles/a.streamDeckProfile') as z:
                 self.assertEqual(json.loads(z.read('A.sdProfile/Profiles/PAGE/manifest.json')), page)
                 self.assertEqual(json.loads(z.read('A.sdProfile/manifest.json'))['Device']['UUID'], '')
@@ -73,3 +81,4 @@ class SnapshotTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

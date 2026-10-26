@@ -117,11 +117,30 @@ struct Installation {
                 installed[name] = metadata
             }
         }
-        guard let first = installed.values.first, let device = first["Device"] as? [String: Any] else {
-            throw InstallFailure(message: "No Eden Deck, escolha o dispositivo, abra Correspondências, selecione o perfil inicial indicado na janela e clique em Ativar perfil agora. Aceite a importação no Stream Deck e tente novamente.")
+        // Each device type needs its own native import. Never infer a Mobile
+        // association from the physical deck (or copy its device UUID).
+        var devicesByType: [Int: [String: Any]] = [:]
+        for profile in bundled {
+            guard let name = profile["Name"] as? String else {
+                throw InstallFailure(message: "Manifesto de perfis inválido.")
+            }
+            let type = profile["DeviceType"] as? Int ?? 0
+            guard type == 0 || type == 3 else {
+                throw InstallFailure(message: "Tipo de dispositivo não suportado pelo pacote.")
+            }
+            guard let metadata = installed[name] else { continue }
+            guard let device = metadata["Device"] as? [String: Any],
+                  let id = device["UUID"] as? String, !id.isEmpty,
+                  let model = device["Model"] as? String, !model.isEmpty else {
+                throw InstallFailure(message: "Importação nativa sem associação de dispositivo válida.")
+            }
+            if let previous = devicesByType[type], !(previous as NSDictionary).isEqual(to: device) {
+                throw InstallFailure(message: "Há perfis do mesmo tipo associados a dispositivos diferentes. Revise-os no Stream Deck antes de continuar.")
+            }
+            devicesByType[type] = device
         }
-        guard installed.values.allSatisfy({ ($0["Device"] as? NSDictionary)?.isEqual(to: device) == true }) else {
-            throw InstallFailure(message: "Há perfis associados a dispositivos diferentes. Revise a instalação no Stream Deck.")
+        guard !devicesByType.isEmpty else {
+            throw InstallFailure(message: "No Eden Deck, escolha o dispositivo, abra Correspondências, selecione o perfil inicial indicado na janela e clique em Ativar perfil agora. Aceite a importação no Stream Deck e tente novamente. Faça essa importação separadamente para o Mobile e para o dispositivo físico.")
         }
         var missing: [(URL, [String: Any])] = []
         let index = try json(payload.appendingPathComponent("profile-index.json"))
@@ -131,14 +150,22 @@ struct Installation {
                 throw InstallFailure(message: "Índice de perfis inválido.")
             }
             if installed[name] != nil { continue }
+            let type = profile["DeviceType"] as? Int ?? 0
+            // An unimported family is intentionally left untouched.
+            guard let device = devicesByType[type] else { continue }
             guard !fm.fileExists(atPath: profiles.appendingPathComponent(folder).path) else {
                 throw InstallFailure(message: "Já existe um perfil com o mesmo identificador sem associação ao plugin. Revise-o no Stream Deck.")
             }
             let source = payload.appendingPathComponent("Profiles/\(folder)")
             var metadata = try json(source.appendingPathComponent("manifest.json"))
+            // Elgato's own device-model map identifies both generations as Mobile:
+            // marketplace-connect-for-obs / elgato-stream-deck-widgets.cpp.
+            let mobileModels: Set<String> = ["VSD/WiFi", "VSD2/WiFi"]
             guard let expected = metadata["Device"] as? [String: Any],
-                  let model = expected["Model"] as? String, model == device["Model"] as? String else {
-                throw InstallFailure(message: "O modelo do Stream Deck não corresponde aos perfis de 15 teclas.")
+                  let model = expected["Model"] as? String,
+                  let targetModel = device["Model"] as? String,
+                  model == targetModel || (type == 3 && mobileModels.contains(model) && mobileModels.contains(targetModel)) else {
+                throw InstallFailure(message: "O modelo do Stream Deck não corresponde à variante importada. Nenhum perfil será copiado.")
             }
             metadata["Device"] = device
             metadata["InstalledByPluginUUID"] = Self.pluginID
@@ -148,7 +175,9 @@ struct Installation {
         }
         // The original menu is independent of the plugin and never gets an OCR rule.
         let originalIndex = payload.appendingPathComponent("original-profile-index.json")
-        if fm.fileExists(atPath: originalIndex.path) {
+        // The optional original archive is the physical 15-key menu. Do not
+        // transplant it onto Mobile or infer an association from another family.
+        if let device = devicesByType[0], fm.fileExists(atPath: originalIndex.path) {
             let originals = try json(originalIndex)
             guard originals.count == 1, let folder = originals["profiles/eden-original"] as? String,
                   !folder.contains("/"), !folder.contains("\\"), folder.hasSuffix(".sdProfile") else {
@@ -209,3 +238,4 @@ struct Installation {
         return (missing.count, backup)
     }
 }
+

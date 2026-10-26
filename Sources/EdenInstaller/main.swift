@@ -10,30 +10,31 @@ final class InstallerDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 650, height: 500), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-        window.title = "Instalar Eden Deck"
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 600), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        let isUpdate = FileManager.default.fileExists(atPath: installation.app.path)
+        window.title = isUpdate ? "Atualizar Eden Deck" : "Instalar Eden Deck"
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 18
         stack.translatesAutoresizingMaskIntoConstraints = false
-        let title = NSTextField(labelWithString: "Eden Deck no seu Mac")
+        let title = NSTextField(labelWithString: isUpdate ? "Atualizar Eden Deck no seu Mac" : "Eden Deck no seu Mac")
         title.font = .boldSystemFont(ofSize: 25)
         stack.addArrangedSubview(title)
         let initialName = ((try? installation.json(installation.payload.appendingPathComponent("initial-profile.json")))?["name"] as? String) ?? "Abdome"
-        let steps = NSTextField(wrappingLabelWithString: "1. Instale o aplicativo e o plugin. Os aplicativos abertos serão encerrados; versões anteriores recebem backup.\n\n2. No Eden Deck, escolha o dispositivo. Em Correspondências, selecione \(initialName) e clique em Ativar perfil agora. Aceite a importação no Stream Deck.\n\n3. Volte aqui e clique em Concluir perfis para adicionar os perfis ausentes e o menu Eden original. O original ficará disponível sem ativação automática.\n\n4. Autorize a gravação de tela, selecione a área do nome do exame e teste a leitura antes de iniciar.")
+        let steps = NSTextField(wrappingLabelWithString: "1. Instale o aplicativo e o plugin. Os aplicativos abertos serão encerrados; versões anteriores recebem backup.\n\n2. No Eden Deck, escolha o dispositivo. Em Correspondências, selecione \(initialName) e clique em Ativar perfil agora. Aceite a importação no Stream Deck.\n\n3. Volte aqui e clique em Concluir perfis para adicionar os perfis ausentes e o menu Eden original. O original físico ficará disponível sem ativação automática. Para usar também o Mobile, repita a importação inicial nesse dispositivo e conclua novamente.\n\n4. Autorize a gravação de tela, selecione a área do nome do exame e teste a leitura antes de iniciar.")
         steps.font = .systemFont(ofSize: 14)
         stack.addArrangedSubview(steps)
         let buttons = NSStackView()
         buttons.orientation = .horizontal
-        for (title, action) in [("1. Instalar", #selector(install)), ("Abrir Eden Deck", #selector(openApp)), ("3. Concluir perfis", #selector(complete))] {
+        for (title, action) in [(isUpdate ? "1. Atualizar" : "1. Instalar", #selector(install)), ("Abrir Eden Deck", #selector(openApp)), ("3. Concluir perfis", #selector(complete))] {
             buttons.addArrangedSubview(NSButton(title: title, target: self, action: action))
         }
         stack.addArrangedSubview(buttons)
         status.font = .systemFont(ofSize: 13)
         status.isSelectable = true
         stack.addArrangedSubview(status)
-        let note = NSTextField(wrappingLabelWithString: "macOS 15.2 ou posterior · Stream Deck 6.6 ou posterior · 15 teclas\nConfigurações existentes e perfis já personalizados são preservados.")
+        let note = NSTextField(wrappingLabelWithString: "macOS 15.2 ou posterior · Stream Deck 6.6 ou posterior · Físico 15 teclas / Mobile 5 × 3\nNão é necessário desinstalar. Configurações existentes e perfis personalizados são preservados; app e plugin recebem backup.")
         note.textColor = .secondaryLabelColor
         note.font = .systemFont(ofSize: 12)
         stack.addArrangedSubview(note)
@@ -98,7 +99,7 @@ final class InstallerDelegate: NSObject, NSApplicationDelegate {
             try closeApplications(["com.elgato.StreamDeck", "com.alebialowas.edendeck.app"])
             defer { open(deck) }
             let backup = try installation.install()
-            status.stringValue = "Aplicativo e plugin instalados. Backup: \(backup.path)\nAceite a importação no Stream Deck e depois conclua os perfis."
+            status.stringValue = "Aplicativo e plugin instalados/atualizados sem desinstalação. Backup: \(backup.path)\nAceite a importação no Stream Deck e depois conclua os perfis."
             open(installation.app)
         } catch { show(error) }
     }
@@ -121,7 +122,7 @@ final class InstallerDelegate: NSObject, NSApplicationDelegate {
             try closeApplications(["com.elgato.StreamDeck", "com.alebialowas.edendeck.app"])
             defer { open(deck); open(installation.app) }
             let (count, backup) = try installation.completeProfiles()
-            status.stringValue = count == 0 ? "Todos os perfis já estão instalados. Selecione a área do exame e teste a leitura no Eden Deck." : "\(count) perfis adicionados. Backup: \(backup!.path)\nSelecione o perfil inicial indicado no Stream Deck, configure a área e teste a leitura. O menu Eden original está disponível sem troca automática."
+            status.stringValue = count == 0 ? "Os perfis dos dispositivos já importados estão instalados. Selecione a área do exame e teste a leitura no Eden Deck." : "\(count) perfis adicionados. Backup: \(backup!.path)\nSelecione o perfil inicial indicado no Stream Deck, configure a área e teste a leitura. O menu Eden original é instalado somente no dispositivo físico."
         } catch { show(error) }
     }
 
@@ -140,3 +141,4 @@ item.submenu = submenu
 menu.addItem(item)
 app.mainMenu = menu
 app.run()
+

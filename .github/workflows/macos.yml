@@ -1,0 +1,33 @@
+name: macOS universal and Mobile
+on:
+  pull_request:
+    paths: ['Sources/**', 'scripts/**', 'tests/**', 'plugin/**', '.github/workflows/macos.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Synthetic profile inputs (no personal templates)
+        run: python3 tests/prepare_ci_profiles.py
+      - name: Native tests including simulated physical and Mobile devices
+        run: bash scripts/test.sh
+      - name: Build universal app, bridge and installer
+        run: python3 scripts/package_installer.py
+      - name: Verify both architectures and signatures
+        run: |
+          for binary in 'dist/Eden Deck.app/Contents/MacOS/EdenDeck' 'dist/com.alebialowas.edendeck.sdPlugin/EdenBridge' 'dist/Instalar Eden Deck.app/Contents/MacOS/EdenInstaller'; do
+            lipo -verify_arch arm64 x86_64 "$binary"
+            codesign --verify --strict "$binary"
+          done
+      - name: Validate packaged installer in temporary home
+        run: |
+          swiftc -swift-version 5 -module-cache-path .build/cache Sources/EdenInstaller/Installation.swift tests/InstallerPayloadTests.swift -o .build/payload-tests
+          .build/payload-tests 'dist/Instalar Eden Deck.app/Contents/Resources/Payload'

@@ -2,7 +2,19 @@
 
 Aplicativo local para macOS que lê o nome de um exame numa área da tela e seleciona o perfil correspondente no Stream Deck. Inclui um conversor do perfil Eden para perfis independentes por segmento corporal.
 
-**[Baixar o instalador para Mac](https://github.com/alebialowas/eden-streamdeck/releases/latest)** — na seção Assets da release, baixe `EdenDeck-Instalador.dmg`. Compatível com Intel e Apple Silicon; inclui os 30 perfis preparados. Como o repositório é privado, entre no GitHub com uma conta que tenha acesso. O Mac de destino não precisa de Codex ou Python.
+**[Ver instaladores para Mac](https://github.com/alebialowas/eden-streamdeck/releases)** — escolha uma release de macOS e seu instalador em Assets (a release Latest pode ser Windows). Compatível com Intel e Apple Silicon; inclui os 30 perfis preparados. Como o repositório é privado, entre no GitHub com uma conta que tenha acesso. O Mac de destino não precisa de Codex ou Python.
+
+## Atualização macOS 1.3.0 — Mobile e atualização sem desinstalar
+
+Esta alteração acrescenta variantes próprias para Stream Deck Mobile (tipo 3), sem substituir os perfis do dispositivo físico (tipo 0) nem alterar a versão Windows. O comando continua passando pelo aplicativo Stream Deck no Mac, direcionado ao identificador do celular selecionado. As regras/aliases existentes permanecem os mesmos; o plugin seleciona a variante correta e só confirma a troca após o marcador aparecer no dispositivo solicitado.
+
+**Mobile:** Stream Deck 7.0+ no Mac e layout de pelo menos **5 colunas × 3 linhas** no celular. Layouts menores não comportam os botões preservados; a versão gratuita de seis teclas não atende a esse conjunto. A partir do Stream Deck 7.0 o SDK informa o tamanho visual correto. Selecione o celular em Instalação e ajuda, ative um perfil e aceite a importação nativa. Faça essa primeira importação separadamente em cada família (físico/Mobile), depois use Concluir perfis. Nenhum dispositivo é escolhido arbitrariamente quando há mais de um. Dois dispositivos da mesma família com associações conflitantes exigem revisão manual.
+
+**Atualizar por cima:** no menu do Eden Deck ou em Instalação e ajuda, use **Ver atualizações**. O botão abre as releases privadas no navegador (não instala nem consulta versões automaticamente). Entre com sua conta GitHub, escolha o pacote **macOS**, abra o instalador e clique em **Atualizar**. Não desinstale antes: o instalador preserva `settings.json` e perfis personalizados, faz backup do aplicativo/plugin e encerra/reabre os aplicativos para carregar a atualização. A leitura nunca inicia sozinha. Os pacotes continuam com assinatura local, sem notarização; não há token GitHub embutido ou alteração das proteções do macOS.
+
+O build gera variantes `profiles/mobile-<segmento>` com identificadores próprios e modelo Mobile, preservando textos, imagens, posições e referências internas. As cópias físicas não são regravadas. A captura `snapshot_current.py` continua sendo da **família física**: não inclui personalizações feitas somente nas cópias Mobile; não a use como backup dessas edições. A atualização no mesmo Mac não substitui perfis já personalizados. O Eden original opcional permanece físico.
+
+Verificação automatizada: testes de perfis sintéticos, associação por família, preservação/atualização e bridge simulada; workflow macOS compila aplicativo, plugin e instalador universais em runners Intel e Apple Silicon. Isso não substitui teste de importação e uso em um celular real nem OCR no aplicativo de laudos. Perfis pessoais não são incluídos nos testes/CI. Consulte os resultados do commit antes de considerar a compilação validada.
 
 ## O que está incluído
 
@@ -191,3 +203,4 @@ não substitui a validação em outro Mac físico nem o consentimento de importa
 A release 1.1.0 inclui um instalador único versionado, manifesto com commit de origem e
 SHA-256, além do arquivo de checksums. O ZIP não contém atributos estendidos ou sidecars
 __MACOSX. A assinatura é local (ad hoc), sem notarização Apple.
+

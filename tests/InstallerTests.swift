@@ -109,6 +109,57 @@ import CryptoKit
         try json(original.appendingPathComponent("manifest.json"), ["Name": "Unrelated", "Device": device])
         expectFailure { _ = try install.completeProfiles() }
         check(try install.json(original.appendingPathComponent("manifest.json"))["Name"] as? String == "Unrelated")
-        print("Installer tests passed: backups, settings preservation, native import, device association, idempotence and model mismatch.")
+        // Two device families: physical and Mobile must never share UUIDs.
+        // The synthetic model below is fixture data, not a production model ID.
+        try fm.removeItem(at: payload.appendingPathComponent("original-profile-index.json"))
+        let manifestURL = payload.appendingPathComponent("com.alebialowas.edendeck.sdPlugin/manifest.json")
+        let dualManifest: [String: Any] = ["UUID": Installation.pluginID, "Profiles": [
+            ["Name": "profiles/a", "DeviceType": 0], ["Name": "profiles/b", "DeviceType": 0],
+            ["Name": "profiles/mobile-a", "DeviceType": 3], ["Name": "profiles/mobile-b", "DeviceType": 3]]]
+        try json(manifestURL, dualManifest)
+        try json(install.plugin.appendingPathComponent("manifest.json"), dualManifest)
+        try json(payload.appendingPathComponent("profile-index.json"), ["profiles/a": "A.sdProfile", "profiles/b": "B.sdProfile", "profiles/mobile-a": "MA.sdProfile", "profiles/mobile-b": "MB.sdProfile"])
+        try json(payload.appendingPathComponent("Profiles/MB.sdProfile/manifest.json"), ["Device": ["Model": "synthetic-mobile-model", "UUID": ""]])
+        try seal()
+        // Having a physical native import alone must not install Mobile copies.
+        check(try install.completeProfiles().0 == 0)
+        check(!fm.fileExists(atPath: install.profiles.appendingPathComponent("MB.sdProfile").path))
+        let mobileDevice = ["Model": "synthetic-mobile-model", "UUID": "mobile-device"]
+        let mobileSeed = install.profiles.appendingPathComponent("MA.sdProfile")
+        try json(mobileSeed.appendingPathComponent("manifest.json"), ["Device": mobileDevice, "InstalledByPluginUUID": Installation.pluginID, "PreconfiguredName": "profiles/mobile-a", "Name": "Personalized Mobile A"])
+        try write(mobileSeed.appendingPathComponent("personal.txt"), "mobile-edited")
+        check(try install.completeProfiles().0 == 1)
+        let mobileMetadata = try install.json(install.profiles.appendingPathComponent("MB.sdProfile/manifest.json"))
+        check((mobileMetadata["Device"] as? [String: String])?["UUID"] == "mobile-device")
+        check(try read(mobileSeed.appendingPathComponent("personal.txt")) == "mobile-edited")
+        check(try read(existing.appendingPathComponent("personal.txt")) == "edited")
+        check(try install.completeProfiles().0 == 0)
+        // Two same-type devices remain ambiguous; refuse rather than choosing one.
+        var wrongMobile = mobileMetadata
+        wrongMobile["Device"] = ["Model": "synthetic-mobile-model", "UUID": "other-mobile"]
+        try json(install.profiles.appendingPathComponent("MB.sdProfile/manifest.json"), wrongMobile)
+        expectFailure { _ = try install.missingProfiles() }
+        // A missing model-compatible variant is rejected before any writes.
+        try fm.removeItem(at: install.profiles.appendingPathComponent("MB.sdProfile"))
+        try json(payload.appendingPathComponent("Profiles/MB.sdProfile/manifest.json"), ["Device": ["Model": "different-synthetic-model"]])
+        try seal()
+        expectFailure { _ = try install.completeProfiles() }
+        check(!fm.fileExists(atPath: install.profiles.appendingPathComponent("MB.sdProfile").path))
+        // Elgato Mobile generations share a family, but retain native metadata.
+        try json(mobileSeed.appendingPathComponent("manifest.json"), ["Device": ["Model": "VSD2/WiFi", "UUID": "mobile-device"], "InstalledByPluginUUID": Installation.pluginID, "PreconfiguredName": "profiles/mobile-a"])
+        try json(payload.appendingPathComponent("Profiles/MB.sdProfile/manifest.json"), ["Device": ["Model": "VSD/WiFi", "UUID": ""]])
+        try seal()
+        check(try install.completeProfiles().0 == 1)
+        check((try install.json(install.profiles.appendingPathComponent("MB.sdProfile/manifest.json"))["Device"] as? [String: String])?["Model"] == "VSD2/WiFi")
+        // Mobile-only import works and does not install physical profiles/menu.
+        let mobileOnly = Installation(home: root.appendingPathComponent("MobileOnly"), payload: payload)
+        try json(mobileOnly.plugin.appendingPathComponent("manifest.json"), dualManifest)
+        try json(mobileOnly.profiles.appendingPathComponent("MA.sdProfile/manifest.json"), ["Device": mobileDevice, "InstalledByPluginUUID": Installation.pluginID, "PreconfiguredName": "profiles/mobile-a"])
+        try json(payload.appendingPathComponent("Profiles/MB.sdProfile/manifest.json"), ["Device": ["Model": "synthetic-mobile-model", "UUID": ""]])
+        try seal()
+        check(try mobileOnly.completeProfiles().0 == 1)
+        check(!fm.fileExists(atPath: mobileOnly.profiles.appendingPathComponent("B.sdProfile").path))
+        print("Installer tests passed: backups, settings preservation, native import, physical/Mobile isolation, idempotence and model mismatch.")
     }
 }
+
