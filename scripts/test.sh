@@ -5,6 +5,7 @@ mkdir -p .build/cache
 swiftc -swift-version 5 -module-cache-path .build/cache Sources/EdenInstaller/Installation.swift tests/InstallerTests.swift -o .build/installer-tests
 .build/installer-tests
 python3 -m unittest discover -s tests -p 'test_snapshot.py' -v
+python3 -m unittest discover -s tests -p 'test_prepare_from_installer.py' -v
 python3 -m unittest discover -s tests -p 'test_profiles.py' -v
 python3 -m unittest discover -s tests -p 'test_mobile_profiles.py' -v
 python3 -m unittest discover -s tests -p 'test_install_profiles.py' -v

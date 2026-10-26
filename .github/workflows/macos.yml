@@ -31,3 +31,52 @@ jobs:
         run: |
           swiftc -swift-version 5 -module-cache-path .build/cache Sources/EdenInstaller/Installation.swift tests/InstallerPayloadTests.swift -o .build/payload-tests
           .build/payload-tests 'dist/Instalar Eden Deck.app/Contents/Resources/Payload'
+  private-installer:
+    # User-authorized rebuild of the existing private Mac migration package.
+    # Never run against forks, and never publish a GitHub release or change Latest.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/macos-mobile-update'
+    needs: validate
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Recover approved private profiles from pinned previous Mac release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p .local/source-release
+          gh release download v1.1.0-migration --pattern EdenDeck-Instalador-1.1.0.zip --dir .local/source-release
+          python3 scripts/prepare_from_installer.py .local/source-release/EdenDeck-Instalador-1.1.0.zip
+      - name: Build real universal installer without changing existing releases
+        run: |
+          python3 scripts/package_installer.py --settings .local/prepared/settings.json --original-profile .local/prepared/original-profile --initial-profile .local/prepared/initial-profile.json
+          for binary in 'dist/Eden Deck.app/Contents/MacOS/EdenDeck' 'dist/com.alebialowas.edendeck.sdPlugin/EdenBridge' 'dist/Instalar Eden Deck.app/Contents/MacOS/EdenInstaller'; do
+            lipo "$binary" -verify_arch arm64 x86_64
+            codesign --verify --strict "$binary"
+          done
+      - name: Validate real payload installation, profiles and upgrade preservation
+        run: |
+          swiftc -swift-version 5 -module-cache-path .build/cache Sources/EdenInstaller/Installation.swift tests/InstallerPayloadTests.swift -o .build/payload-tests
+          .build/payload-tests 'dist/Instalar Eden Deck.app/Contents/Resources/Payload'
+          cd dist
+          shasum -a 256 -c EdenDeck-Instalador-1.3.0-SHA256SUMS.txt
+      - name: Attach complete installer to this private workflow run only
+        id: installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: EdenDeck-macOS-1.3.0-universal-private
+          path: |
+            dist/EdenDeck-Instalador-1.3.0.zip
+            dist/EdenDeck-Instalador-1.3.0-manifest.json
+            dist/EdenDeck-Instalador-1.3.0-SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+      - name: Record private download and checksum
+        run: |
+          echo '## Universal Mac installer (private, 30-day artifact)' >> "$GITHUB_STEP_SUMMARY"
+          echo '${{ steps.installer.outputs.artifact-url }}' >> "$GITHUB_STEP_SUMMARY"
+          cat dist/EdenDeck-Instalador-1.3.0-SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
