@@ -24,7 +24,7 @@ jobs:
       - name: Verify both architectures and signatures
         run: |
           for binary in 'dist/Eden Deck.app/Contents/MacOS/EdenDeck' 'dist/com.alebialowas.edendeck.sdPlugin/EdenBridge' 'dist/Instalar Eden Deck.app/Contents/MacOS/EdenInstaller'; do
-            lipo -verify_arch arm64 x86_64 "$binary"
+            lipo "$binary" -verify_arch arm64 x86_64
             codesign --verify --strict "$binary"
           done
       - name: Validate packaged installer in temporary home
