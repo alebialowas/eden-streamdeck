@@ -34,17 +34,20 @@ Publicação separada para Mac; a release Windows e a marca Latest permanecem in
 '''
 
 def run(args, **kw):
-    return subprocess.run(args, check=True, capture_output=True, **kw).stdout
+    result = subprocess.run(args, capture_output=True, **kw)
+    if result.returncode:
+        raise RuntimeError(result.stderr.decode())
+    return result.stdout
 
 def api(path, payload=None, method=None):
-    args = ['gh', 'api', 'repos/' + REPO + '/' + path]
+    args = ['gh', 'api', ('repos/' + REPO + '/' + path).rstrip('/')]
     if payload is not None:
         args += ['--method', method or 'POST', '--input', '-']
         return json.loads(run(args, input=json.dumps(payload).encode()))
     return json.loads(run(args))
 
 def optional(path):
-    result = subprocess.run(['gh', 'api', 'repos/' + REPO + '/' + path], capture_output=True)
+    result = subprocess.run(['gh', 'api', ('repos/' + REPO + '/' + path).rstrip('/')], capture_output=True)
     if result.returncode == 0:
         return json.loads(result.stdout)
     if b'HTTP 404' in result.stderr:
@@ -61,7 +64,7 @@ def main():
     assert event['number'] == 4 and event['action'] == 'synchronize'
     assert head['repo']['full_name'] == REPO and head['ref'] == 'codex/macos-mobile-update'
     current = api('commits/' + head['sha'])
-    assert [p['sha'] for p in current['parents']] == ['f2aa90d2ecf7555875c82940986203f9b11adb77']
+    assert [p['sha'] for p in current['parents']] == ['969d361a71def20afafdaffcac332ee02d0e23aa']
     assert current['commit']['message'] == MESSAGE
     assert run(['git', 'rev-parse', 'HEAD']).decode().strip() == head['sha']
     assert api('')['private'] is True
