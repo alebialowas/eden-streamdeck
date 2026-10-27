@@ -213,7 +213,14 @@ import AppKit
         testResult = TextMatcher.match(testText, rules: settings.rules, threshold: settings.threshold).reason
     }
 
+    func openUpdates() {
+        // Private repository authentication stays in the user's browser. Never use
+        // /releases/latest here: that may be the Windows release.
+        NSWorkspace.shared.open(URL(string: "https://github.com/alebialowas/eden-streamdeck/releases")!)
+    }
+
     func openPermissions() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
     }
 }
+

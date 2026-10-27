@@ -59,6 +59,27 @@ struct DeckDevice: Codable, Identifiable, Equatable {
     var id: String
     var name: String
     var type: Int
+    var columns: Int? = nil
+    var rows: Int? = nil
+    var supportsProfileLayout: Bool {
+        if type == 3 {
+            guard let columns, let rows else { return false }
+            return columns >= 5 && rows >= 3
+        }
+        return (columns ?? 5) >= 5 && (rows ?? 3) >= 3
+    }
+    var supported: Bool { type == 0 || type == 3 }
+    var displayName: String { type == 3 ? "\(name) · Mobile" : name }
+
+    func profileName(for logical: String) -> String {
+        guard type == 3, logical.hasPrefix("profiles/") else { return logical }
+        return "profiles/mobile-" + logical.dropFirst("profiles/".count)
+    }
+
+    func logicalProfileName(for bundled: String) -> String {
+        guard type == 3, bundled.hasPrefix("profiles/mobile-") else { return bundled }
+        return "profiles/" + bundled.dropFirst("profiles/mobile-".count)
+    }
 }
 
 struct BridgeCommand: Codable {
@@ -80,3 +101,4 @@ struct BridgeStatus: Codable {
     var sessionID: String = UUID().uuidString
     var fresh: Bool { Date().timeIntervalSince1970 - updatedAt < 5 }
 }
+

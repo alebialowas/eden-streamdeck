@@ -38,6 +38,12 @@ def snapshot(home, output, include_original=False):
     manifest = json.loads((live_plugin / 'manifest.json').read_text())
     if manifest.get('UUID') != PLUGIN:
         raise ValueError('Plugin inesperado.')
+    # The migration source remains the physical 15-key Eden set. Mobile
+    # variants are derived during macOS staging, not silently mixed into OCR
+    # rules or back into the physical profile set.
+    physical_profiles = [p for p in manifest['Profiles'] if p.get('DeviceType', 0) == 0]
+    names = [p['Name'] for p in physical_profiles]
+    mobile_names = {p['Name'] for p in manifest['Profiles'] if p.get('DeviceType') == 3}
     installed = {}
     originals = []
     for path in (support / 'ProfilesV3').glob('*.sdProfile/manifest.json'):
@@ -46,10 +52,12 @@ def snapshot(home, output, include_original=False):
             originals.append((path.parent, data))
         if data.get('InstalledByPluginUUID') == PLUGIN:
             name = data.get('PreconfiguredName')
+            if name in mobile_names:
+                continue
             if name in installed:
                 raise ValueError('Perfis Eden duplicados; revise localmente.')
             installed[name] = (path.parent, data)
-    names = [p['Name'] for p in manifest['Profiles']]
+    manifest['Profiles'] = physical_profiles
     if not names or set(names) != set(installed) or len(names) != len(set(names)):
         raise ValueError('Perfis instalados e manifesto do plugin não correspondem.')
     settings_path = home / 'Library/Application Support/EdenDeck/settings.json'
@@ -65,7 +73,7 @@ def snapshot(home, output, include_original=False):
     if include_original and len(originals) != 1:
         raise ValueError('Esperado exatamente um perfil Eden original.')
     report = {'format': 2, 'personalContent': True, 'profiles': [], 'excluded':
-              ['other profiles', 'device UUID', 'capture region', 'preferences', 'bridge status', 'credentials']}
+              ['other profiles', 'Mobile variants and Mobile-only customizations', 'device UUID', 'capture region', 'preferences', 'bridge status', 'credentials']}
     with tempfile.TemporaryDirectory(dir=output.parent, prefix='.eden-snapshot-') as tmp:
         stage = Path(tmp)
         plugin = stage / (PLUGIN + '.sdPlugin')
@@ -170,4 +178,5 @@ if __name__ == '__main__':
         report = snapshot(args.home, args.output, include_original=args.include_original)
     except (ValueError, KeyError, OSError, json.JSONDecodeError):
         raise SystemExit('Captura recusada: estrutura inválida, conteúdo não portátil ou alteração simultânea. Revise localmente; nenhum valor pessoal foi registrado.')
-    print(f"Captura privada: {len(report['profiles'])} perfis. Revise textos e imagens antes de compartilhar.")
+    print(f"Captura privada: {len(report['profiles'])} perfis físicos (edições exclusivas do Mobile não incluídas). Revise textos e imagens antes de compartilhar.")
+

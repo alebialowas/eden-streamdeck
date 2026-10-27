@@ -20,6 +20,7 @@ import SwiftUI
                 NSApp.windows.first(where: { $0.title == "Eden Deck" })?.makeKeyAndOrderFront(nil)
             }
             Divider()
+            Button("Ver atualizações…") { model.openUpdates() }
             Button("Sair do Eden Deck") { model.stop(); NSApp.terminate(nil) }
         }
     }
@@ -196,8 +197,13 @@ struct ContentView: View {
                             if !model.settings.deviceID.isEmpty && !(model.bridge?.devices.contains { $0.id == model.settings.deviceID } ?? false) {
                                 Text("Dispositivo salvo (indisponível)").tag(model.settings.deviceID)
                             }
-                            ForEach(model.bridge?.devices ?? []) { device in Text(device.name).tag(device.id) }
+                            ForEach(model.bridge?.devices ?? []) { device in Text(device.displayName).tag(device.id) }
                         }.onChange(of: model.settings.deviceID) { _, _ in model.changeSettings() }
+                        Text("Use Stream Deck 7.0 ou posterior no Mac. No celular, conecte o Stream Deck Mobile a este Mac e use um layout de pelo menos 5 colunas × 3 linhas (15 teclas). Importe os perfis Mobile; os perfis físicos são mantidos separados.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button("Ver atualizações para Mac…") { model.openUpdates() }
+                        Text("Baixe o instalador da versão para macOS na página do GitHub e abra-o para atualizar por cima: não desinstale o Eden Deck. Configurações e perfis personalizados são preservados. A versão marcada Latest pode ser a de Windows. O login permanece no navegador; este botão não instala nem verifica versões automaticamente.")
+                            .font(.caption).foregroundStyle(.secondary)
                         Button("Abrir Stream Deck") {
                             NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/Applications/Elgato Stream Deck.app"), configuration: NSWorkspace.OpenConfiguration())
                         }
@@ -225,3 +231,4 @@ struct ContentView: View {
         }
     }
 }
+

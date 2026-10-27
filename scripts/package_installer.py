@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / 'dist'
 INSTALLER = 'Instalar Eden Deck.app'
 PLUGIN = 'com.alebialowas.edendeck.sdPlugin'
-INSTALLER_VERSION = '1.1.0'
+INSTALLER_VERSION = '1.3.0'
 
 
 def run(*args, **kwargs):
@@ -109,7 +109,8 @@ def main():
             settings = {key: settings[key] for key in ('version', 'interval', 'confirmations', 'threshold', 'rules')}
             settings['deviceID'] = ''
             inspect(settings)
-            if {r['profile'] for r in settings['rules']} != set(index):
+            physical_names = {p['Name'] for p in json.loads((payload / PLUGIN / 'manifest.json').read_text())['Profiles'] if p.get('DeviceType') == 0}
+            if {r['profile'] for r in settings['rules']} != physical_names:
                 raise ValueError('Regras e perfis do pacote não correspondem.')
             (payload / 'settings.json').write_text(json.dumps(settings, ensure_ascii=False, indent=2) + '\n')
         hashes = {p.relative_to(payload).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -140,7 +141,7 @@ def main():
         shutil.copytree(app, image_root / INSTALLER)
         (image_root / 'LEIA-ME.txt').write_text(
             'EDEN DECK — INSTALAÇÃO EM OUTRO MAC\n\n'
-            'Requisitos: macOS 15.2+, Elgato Stream Deck 6.6+ e dispositivo de 15 teclas.\n'
+            'Requisitos: macOS 15.2+, Elgato Stream Deck 6.6+ e dispositivo físico de 15 teclas; Mobile exige 7.0+ e layout 5 x 3.\n'
             'Abra Instalar Eden Deck e siga as quatro etapas da janela.\n'
             'Não é necessário Python, Codex, internet ou o perfil Eden de origem.\n'
             'O aplicativo fica em ~/Applications/Eden Deck.app.\n'
@@ -165,7 +166,8 @@ def main():
                             'artifact': image.name, 'sha256': checksum, 'operationalProfiles': len(index),
                             'originalProfiles': len(original_index) if args.original_profile else 0,
                             'architectures': ['arm64', 'x86_64'], 'minimumMacOS': '15.2',
-                            'minimumStreamDeck': '6.6', 'deviceModel': '20GBA9901',
+                            'minimumStreamDeck': '6.6', 'minimumStreamDeckMobile': '7.0',
+                            'deviceModels': ['20GBA9901', 'VSD/WiFi', 'VSD2/WiFi'], 'mobileLayout': {'columns': 5, 'rows': 3},
                             'automaticActivation': False, 'personalTemplatesIncluded': True}
         (DIST / ('EdenDeck-Instalador-' + INSTALLER_VERSION + '-manifest.json')).write_text(json.dumps(release_manifest, indent=2) + '\n')
         (DIST / ('EdenDeck-Instalador-' + INSTALLER_VERSION + '-SHA256SUMS.txt')).write_text(checksum + '  ' + image.name + '\n')
@@ -174,3 +176,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+
