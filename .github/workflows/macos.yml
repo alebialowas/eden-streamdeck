@@ -32,9 +32,9 @@ jobs:
           swiftc -swift-version 5 -module-cache-path .build/cache Sources/EdenInstaller/Installation.swift tests/InstallerPayloadTests.swift -o .build/payload-tests
           .build/payload-tests 'dist/Instalar Eden Deck.app/Contents/Resources/Payload'
   private-installer:
-    # User-authorized rebuild of the existing private Mac migration package.
+    # User-authorized rebuild is pinned to the approved artifact source commit.
     # Never run against forks, and never publish a GitHub release or change Latest.
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/macos-mobile-update'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/macos-mobile-update' && github.event.pull_request.head.sha == 'd29b36d66b95aa6c6bf7947777b563d6e9b6d07f'
     needs: validate
     runs-on: macos-15
     timeout-minutes: 20
@@ -80,3 +80,27 @@ jobs:
           echo '## Universal Mac installer (private, 30-day artifact)' >> "$GITHUB_STEP_SUMMARY"
           echo '${{ steps.installer.outputs.artifact-url }}' >> "$GITHUB_STEP_SUMMARY"
           cat dist/EdenDeck-Instalador-1.3.0-SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+  publish-approved-mac-once:
+    if: github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.event.number == 3 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/macos-mobile-update'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Download exact previously validated artifact without rebuilding
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '12697090326'
+          path: .local/release-input
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: '40417864868'
+      - name: Verify one-time revision, create draft, upload, re-download, publish without Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_verified_mac_release.py
