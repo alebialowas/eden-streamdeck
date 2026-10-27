@@ -81,7 +81,7 @@ jobs:
           echo '${{ steps.installer.outputs.artifact-url }}' >> "$GITHUB_STEP_SUMMARY"
           cat dist/EdenDeck-Instalador-1.3.0-SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
   publish-approved-mac-once:
-    if: github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.event.number == 3 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/macos-mobile-update'
+    if: github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.event.number == 4 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/macos-mobile-update'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

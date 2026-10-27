@@ -58,10 +58,10 @@ def main():
     # Only the unique direct-child publication revision may execute this script.
     event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
     head = event['pull_request']['head']
-    assert event['number'] == 3 and event['action'] == 'synchronize'
+    assert event['number'] == 4 and event['action'] == 'synchronize'
     assert head['repo']['full_name'] == REPO and head['ref'] == 'codex/macos-mobile-update'
     current = api('commits/' + head['sha'])
-    assert [p['sha'] for p in current['parents']] == [SOURCE]
+    assert [p['sha'] for p in current['parents']] == ['f2aa90d2ecf7555875c82940986203f9b11adb77']
     assert current['commit']['message'] == MESSAGE
     assert run(['git', 'rev-parse', 'HEAD']).decode().strip() == head['sha']
     assert api('')['private'] is True
